@@ -1,0 +1,9 @@
+# Isolated agent runtime; keep the existing analysis/dashboard environment unchanged.
+crewai==1.9.3  # Stable Intel Mac-compatible dependency set
+pandas>=2.2,<3
+numpy>=1.26.4,<2
+pyarrow>=14,<20
+python-dotenv>=1,<2
+# Bound compatible transitive versions to avoid lengthy resolver backtracking.
+instructor==1.12.0
+opentelemetry-exporter-otlp-proto-grpc~=1.34.0

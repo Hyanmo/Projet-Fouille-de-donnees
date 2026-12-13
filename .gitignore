@@ -1,0 +1,64 @@
+# macOS / Windows metadata
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100/
+.Trashes/
+Thumbs.db
+Desktop.ini
+
+# Python environments, bytecode and tools
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+.ipynb_checkpoints/
+*.egg-info/
+build/
+dist/
+
+# Credentials and machine-specific settings (keep blank examples)
+.env
+.env.*
+!.env.example
+!.env.*.example
+**/.streamlit/secrets.toml
+*.pem
+*.key
+.aws/
+.codex/
+.agents/
+.idea/
+.vscode/
+
+# Downloaded datasets, generated results and runtime records
+traditional_analysis/data/raw/*
+!traditional_analysis/data/raw/.gitkeep
+traditional_analysis/data/*.zip
+**/outputs/
+*.log
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Model weights and caches
+*.pt
+*.pth
+*.safetensors
+*.gguf
+*.joblib
+*.pkl
+.cache/
+.huggingface/
+
+# JavaScript dependencies
+node_modules/
