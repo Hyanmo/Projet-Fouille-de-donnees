@@ -17,8 +17,8 @@ Streamlit → CrewAI (superviseur + spécialistes) → client MCP → serveur MC
          ← réponse sourcée, graphique et trace ← modèle sur Colab GPU (interprétation)
 ```
 
-当前：规则主管与统计看板可运行；MCP、自由对话和 CrewAI 全链路 GPU 验收尚未完成。
-État : tableau de bord et superviseur à règles exécutables ; MCP, conversation libre et validation GPU de bout en bout avec CrewAI restent à livrer.
+当前：规则主管与统计看板可运行；独立 MCP 已接通，自由对话与 CrewAI 全链路 GPU 验收尚未完成。
+État : tableau de bord et superviseur à règles exécutables ; MCP fonctionne en ligne de commande ; la conversation libre et la validation GPU de bout en bout dans CrewAI restent à livrer.
 
 本机 CLI 的独立 GPU 测试使用合成题，无 Olist 数据或凭据。测试成功不代表整套系统完成。
 Le test GPU CLI utilise des questions synthétiques, sans données Olist ni secrets ; il ne valide pas l’application complète.
@@ -26,3 +26,16 @@ Le test GPU CLI utilise des questions synthétiques, sans données Olist ni secr
 ```bash
 colab run --gpu T4 --timeout 180 agent_system/colab_smoke.py
 ```
+
+## 本地 MCP 验证 / Vérification MCP locale
+
+从项目根目录执行；先运行 make setup，准备统计证据。 Depuis la racine, lancez make setup et préparez les résultats d’analyse.
+
+```
+.venv/bin/python -m agent_system.mcp_client --role customer
+.venv/bin/python -m agent_system.mcp_client --role customer cohorts --args '{"horizon_days":30}'
+```
+
+命令启动由应用绑定角色的本地标准输入输出进程，实际发送握手、发现和调用请求；不监听端口、只读取聚合证据并返回引用和真实调用轨迹。路径由本地操作员指定，不是模型工具参数。编排器内部的任务依赖和报告审查仍保留在应用端。中法看板目前继续使用原有规则路径，不声称已使用 MCP。
+
+La commande démarre un processus local stdio lié à un rôle : initialisation, découverte et appel réels, sans port réseau. Les outils ne retournent que des agrégats vérifiés et des références. Le choix du dossier relève de l’opérateur local, pas du modèle. La coordination des tâches et la validation du rapport restent dans l’application. Le tableau de bord utilise encore son parcours de référence.

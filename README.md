@@ -2,7 +2,7 @@
 
 中文 · [Français](README.fr.md) · [中法语言切换与开发约定](docs/zh_fr_language_switch.md)
 
-看板左侧栏选择 **语言 / Langue → 中文 / Français**。界面和当前规则报告支持中法切换，法语业务问题采用有限词汇规则路由；云端 GPU、大模型推理、MCP 和自由对话仍待接入。
+看板左侧栏选择 **语言 / Langue → 中文 / Français**。界面和当前规则报告支持中法切换，法语业务问题采用有限词汇规则路由；已验证独立的本地 MCP 调用；CrewAI 与 MCP/Colab 的对话联调仍待完成。
 
 仓库只包含源码、Notebook、测试和文档；原始数据、生成结果、虚拟环境、模型权重和密钥不提交。新机器先按 [数据说明](traditional_analysis/data/README.md) 准备数据并运行分析，再启动看板。完整环境安装与复现顺序见 [法语 README](README.fr.md)。
 
