@@ -24,6 +24,6 @@ traditional_analysis/.venv/bin/python traditional_analysis/run_analysis.py
 traditional_analysis/.venv/bin/python traditional_analysis/run_supplement.py
 ```
 
-高级调参和 V2 重训见 `traditional_analysis/README.md`。默认看板不会在后台训练，缺少结果时明确提示。
+提交版复现流程见 `traditional_analysis/README.md`。默认看板不会在后台训练，缺少结果时明确提示。
 
-Pour le réglage avancé et le réentraînement V2, consultez `traditional_analysis/README.md`. Le tableau de bord ne lance pas d’entraînement en arrière-plan.
+Pour reproduire la version de soumission, consultez `traditional_analysis/README.md`. Le tableau de bord ne lance pas d’entraînement en arrière-plan.

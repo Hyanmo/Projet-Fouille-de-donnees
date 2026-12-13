@@ -4,6 +4,13 @@ import math
 import numpy as np
 import pandas as pd
 
+EVIDENCE_SCHEMA = 2
+EVIDENCE_SOURCES = (
+    'orders_prepared.csv', 'items_prepared.csv', 'ml_forecast_backtest.csv',
+    'ml_forecast.csv', 'daily_sales.csv', 'ml_forecast_config.csv',
+    'sentiment_model_comparison.csv',
+)
+
 
 def wilson(successes, total, z=1.959963984540054):
     """95% binomial Wilson interval; an empty denominator has no estimate."""

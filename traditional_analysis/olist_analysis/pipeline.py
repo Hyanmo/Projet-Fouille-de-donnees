@@ -72,24 +72,6 @@ def make_model_charts(results, folder):
         fig.tight_layout()
         fig.savefig(folder / 'sentiment_comparison.png', dpi=150)
         plt.close(fig)
-    for name, title in [('textcnn', 'TextCNN'), ('gru', 'GRU')]:
-        history = results.get(f'sentiment_{name}_history', pd.DataFrame())
-        if history.empty:
-            continue
-        history = history.loc[history['stage'].eq('validation')]
-        chosen_epoch = results[f'sentiment_{name}_config'].iloc[0]['selected_epochs']
-        fig, axes = plt.subplots(1, 2, figsize=(10, 4))
-        axes[0].plot(history['epoch'], history['training_loss'], marker='o')
-        axes[0].set_title(f'{title} training loss')
-        axes[1].plot(history['epoch'], history['validation_macro_f1'], marker='o')
-        axes[1].set_title(f'{title} validation Macro F1')
-        for ax in axes:
-            ax.axvline(chosen_epoch, color='red', linestyle='--', label='Chosen epoch')
-            ax.set_xlabel('Epoch')
-            ax.legend()
-        fig.tight_layout()
-        fig.savefig(folder / f'sentiment_{name}_training.png', dpi=150)
-        plt.close(fig)
     metrics = results['ml_forecast_metrics'].query("split == 'test'").sort_values('wape')
     fig, ax = plt.subplots(figsize=(9, 4))
     ax.bar(metrics['model'], metrics['wape'] * 100)
@@ -155,7 +137,7 @@ def run(raw_dir, output_dir, model_start='2017-01', model_end='2018-07'):
             results[f'period_comparison_{group}'] = compare_periods(
                 orders, a.start_time, a.end_time, b.start_time, b.end_time, group, items)
     from .sentiment import analyze_sentiment
-    print('Training text classifiers: logistic regression, SVM, MLP, TextCNN, GRU...', flush=True)
+    print('Training text classifiers: logistic regression and linear SVM...', flush=True)
     sentiment_results, sentiment_status = analyze_sentiment(orders, artifact_dir=output / 'models')
     results.update(sentiment_results)
     print('Backtesting daily sales: baselines, Random Forest, XGBoost...', flush=True)
@@ -223,14 +205,12 @@ def run(raw_dir, output_dir, model_start='2017-01', model_end='2018-07'):
         for row in metrics.itertuples():
             lines.append(f'- {row.model}：MAE={row.mae_brl:,.2f}，RMSE={row.rmse_brl:,.2f}，WAPE={row.wape:.2%}。')
     if 'sentiment_model_comparison' in results:
-        lines += ['', '## 情感分类模型比较（独立测试集）', '']
+        lines += ['', '## 情感分类模型比较（时间留出，评分弱标签）', '']
         chosen = results['sentiment_baseline'].iloc[0]['selected_model']
         lines.append(f'- 验证集选择：{chosen}。选择标准为宏平均F1，避免只看多数类别。')
         for row in results['sentiment_model_comparison'].itertuples():
-            status = '按验证集选定轮数训练' if row.model in ('textcnn', 'gru') else str(row.converged)
-            lines.append(f'- {row.model}：Accuracy={row.accuracy:.2%}，宏平均F1={row.macro_f1:.4f}，训练用时={row.fit_seconds:.1f}秒，收敛状态={status}。')
-        lines.append('- 不同模型在相同日期集合上比较；MLP为32单元隐藏层；TextCNN使用32维词向量及3/4/5词卷积窗口；GRU使用32维词向量和32维循环隐藏状态，排除填充内容。全部CPU训练，词表只在训练数据拟合。')
-        lines.append('- TextCNN和GRU分别用验证集选训练轮数，再以前80%数据重训；converged为空表示不适用，epochs给出重训轮数。')
+            lines.append(f'- {row.model}：Accuracy={row.accuracy:.2%}，宏平均F1={row.macro_f1:.4f}，训练用时={row.fit_seconds:.1f}秒。')
+        lines.append('- 评分是弱标签；词表只在训练期拟合，测试按日期留出，不用于选模。')
     lines += ['', '## 日销售预测模型比较（独立测试期）', '']
     chosen_forecast = results['ml_forecast_config'].iloc[0]['selected_model']
     lines.append(f'- 验证集选择：{chosen_forecast}。所有模型使用相同测试日期和7天递归跨度。')

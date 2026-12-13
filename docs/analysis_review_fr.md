@@ -9,7 +9,7 @@ Le projet Olist comprend trois modules : les analyses Python reproductibles dans
 - Cohortes de réachat à 30/60/90 jours avec suivi complet, effectifs et intervalles de Wilson à 95 %.
 - Satisfaction et livraison stratifiées, dénominateurs distincts et notes manquantes.
 - Anomalies par État/catégorie, décomposition arithmétique des montants et diagnostics des prévisions historiques.
-- Classification de sentiment avec plusieurs modèles et réentraînement V2.
+- Sentiment : TF-IDF, SVM linéaire et régression logistique, avec un test chronologique fondé sur les notes.
 - Diagnostic mensuel déterministe ; workflow à six rôles dans un ordre fixe et superviseur qui sélectionne les rôles selon des règles de question et de preuve.
 - Interface chinois/français, exports CSV localisés et questions françaises sur le vocabulaire métier pris en charge.
 

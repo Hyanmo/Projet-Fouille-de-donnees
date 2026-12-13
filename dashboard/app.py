@@ -407,14 +407,14 @@ elif page == '预测与异常':
     forecast_view(OUT, result, chart, download)
 
 elif page == '情感模型':
-    st.subheader('V2 情感分类 · 最新重训结果')
-    st.warning('测试集6988条仍为评分弱标签，不是人工情感金标准。22条有效人工方向修正了14条训练目标；其余训练数据主要仍为弱标签。强度字段尚无预测模型。')
-    table = result('retrain_v2/v2_test_metrics.csv')
+    st.subheader('评论文本情感分类')
+    st.warning('模型用评论文本预测情感方向。训练和测试标签来自评分，测试按日期留出，不是人工情感金标准。')
+    table = result('sentiment_model_comparison.csv')
     if table is not None:
         metric = st.radio('模型比较指标', ['macro_f1', 'accuracy', 'neutral_f1'], horizontal=True)
         chart(px.bar(table, x='model', y=metric, labels={'model': '模型'}), 'sentiment_models')
         st.dataframe(table, hide_index=True, width='stretch')
-        download(table, 'sentiment_v2_metrics.csv')
+        download(table, 'sentiment_model_comparison.csv')
     st.caption('页面展示离线模型评估，不将星级分布冒充评论文本情感结果；未对当前筛选评论运行推理。')
 
 elif page == '情景模拟':

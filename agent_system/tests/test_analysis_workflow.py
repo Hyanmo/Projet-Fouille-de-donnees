@@ -13,6 +13,7 @@ import pandas as pd
 from agent_system.analysis_tools import AnalysisTools, SOURCES, TABLES
 from agent_system.analysis_workflow import run_analysis_workflow, POLICIES
 from agent_system.diagnosis import save_run
+from traditional_analysis.olist_analysis.supplement import EVIDENCE_SCHEMA
 
 
 def sha(path):
@@ -79,7 +80,7 @@ def write_fixture(root):
         frame.to_csv(path, index=False)
         entries.append(dict(file=path.name, rows=len(frame), sha256=sha(path), grain='fixture grain',
                             denominator='fixture denominator', limitations='fixture limitation'))
-    manifest = dict(schema_version=1, window_start='2017-01-01', window_end='2018-07-31',
+    manifest = dict(schema_version=EVIDENCE_SCHEMA, window_start='2017-01-01', window_end='2018-07-31',
         cohort_history_start='2016-12-01', scope='全局历史证据', currency='BRL', selected_forecast_model='fixed',
         source_sha256={filename: sha(root/filename) for filename in SOURCES}, tables=entries,
         sentiment_audit={'status': 'pending_human_annotation'})

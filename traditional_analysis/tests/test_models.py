@@ -1,9 +1,13 @@
 """Guard against look-ahead in lagged features, recursive forecasts, and text splits."""
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import joblib
 import numpy as np
 import pandas as pd
 from olist_analysis.forecasting import features, rolling_backtest
-from olist_analysis.sentiment import prepare_comments, chronological_split
+from olist_analysis.sentiment import prepare_comments, chronological_split, analyze_sentiment, predict_sentiment_bundle
 
 
 class ModelValidationTests(unittest.TestCase):
@@ -47,6 +51,30 @@ class ModelValidationTests(unittest.TestCase):
         self.assertLess(validation['text_date'].max(), test['text_date'].min())
         self.assertFalse(set(train['normalized_text']) & set(test['normalized_text']))
         self.assertEqual(prepared['text_date'].iloc[0], pd.Timestamp('2017-01-03'))
+
+    def test_submission_sentiment_generates_one_loadable_model(self):
+        n = 240
+        frame = pd.DataFrame({
+            'order_id': [f'o{i}' for i in range(n)],
+            'review_score': np.tile([1, 3, 5], n // 3),
+            'review_comment_message': [
+                f"{['péssimo produto', 'regular produto', 'excelente produto'][i % 3]} {i}"
+                for i in range(n)
+            ],
+            'purchase_date': pd.date_range('2017-01-01', periods=n),
+        })
+        with TemporaryDirectory() as folder:
+            results, _ = analyze_sentiment(frame, folder)
+            metrics = results['sentiment_model_comparison']
+            self.assertEqual(set(metrics.model), {'logistic_regression', 'linear_svm', 'majority_baseline'})
+            self.assertEqual(int(metrics.selected.sum()), 1)
+            self.assertIn('neutral_f1', metrics)
+            self.assertNotIn('review_comment_message', results['sentiment_test_predictions'])
+            paths = list(Path(folder).iterdir())
+            self.assertEqual([p.name for p in paths], ['sentiment_selected.joblib'])
+            bundle = joblib.load(paths[0])
+            self.assertEqual(bundle['model_name'], metrics.loc[metrics.selected, 'model'].item())
+            self.assertEqual(list(predict_sentiment_bundle(bundle, ['excelente produto'])), ['positive'])
 
 
 if __name__ == '__main__':

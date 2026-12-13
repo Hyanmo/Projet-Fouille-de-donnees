@@ -44,7 +44,7 @@ traditional_analysis/.venv/bin/python traditional_analysis/run_supplement.py
 dashboard/.venv/bin/python -m streamlit run dashboard/app.py --server.address=127.0.0.1
 ```
 
-Ouvrez `http://127.0.0.1:8501`, puis **语言 / Langue → Français** dans le menu latéral. Les contrôles conservent leurs valeurs lors du changement de langue. Les pages d’expériences avancées nécessitent leurs scripts dédiés ; une absence de résultat est signalée sans lancer d’entraînement automatiquement.
+Ouvrez `http://127.0.0.1:8501`, puis **语言 / Langue → Français** dans le menu latéral. Les contrôles conservent leurs valeurs lors du changement de langue. Le pipeline de soumission ne dépend pas des anciens essais. Il sélectionne un modèle de prévision et un classifieur de sentiment (TF-IDF, SVM ou régression logistique). Les notes ne constituent pas une annotation humaine indépendante.
 
 Exemple de question : **Quel est le taux de réachat des clients à 30 jours ?** Les règles de routage prennent en charge un vocabulaire français limité et normalisent les accents. Les questions hors périmètre demandent une clarification ou renvoient une limite explicite.
 

@@ -8,15 +8,13 @@ from pathlib import Path
 import pandas as pd
 
 from olist_analysis.supplement import (cohort_retention, segmented_anomalies,
-                                       satisfaction_uncertainty, forecast_diagnostics)
+                                       satisfaction_uncertainty, forecast_diagnostics,
+                                       EVIDENCE_SCHEMA, EVIDENCE_SOURCES)
 
 
 def run(source, destination):
     source, destination = Path(source), Path(destination)
-    inputs = ['orders_prepared.csv', 'items_prepared.csv', 'ml_forecast_backtest.csv',
-              'ml_forecast.csv', 'daily_sales.csv', 'ml_forecast_config.csv',
-              'retrain_v2/test_predictions.csv', 'neutral_review/review_samples.csv']
-    hashes = {name: hashlib.sha256((source/name).read_bytes()).hexdigest() for name in inputs}
+    hashes = {name: hashlib.sha256((source/name).read_bytes()).hexdigest() for name in EVIDENCE_SOURCES}
     orders = pd.read_csv(source/'orders_prepared.csv', parse_dates=['purchase_date', 'order_purchase_timestamp'])
     items = pd.read_csv(source/'items_prepared.csv', parse_dates=['purchase_date'])
     for frame in [orders, items]:
@@ -51,27 +49,6 @@ def run(source, destination):
     calendar['days_with_any_order'] = calendar.month.map(observed).fillna(0).astype(int)
     calendar['days_without_any_order'] = calendar.calendar_days-calendar.days_with_any_order
     destination.mkdir(parents=True, exist_ok=True)
-    # Blind retrospective audit, explicitly NOT a new independent test set.
-    # Existing human edits are preserved on every rerun.
-    sample_path = destination/'sentiment_blind_audit.csv'
-    if not sample_path.exists():
-        test = pd.read_csv(source/'retrain_v2/test_predictions.csv')
-        reviewed = pd.read_csv(source/'neutral_review/review_samples.csv')
-        candidates = orders.loc[orders.order_id.isin(test.order_id)
-            & ~orders.order_id.isin(reviewed.order_id), ['order_id', 'review_comment_message']].copy()
-        candidates['normalized'] = candidates.review_comment_message.str.lower().str.replace(r'\s+', ' ', regex=True).str.strip()
-        candidates = candidates.drop_duplicates('normalized').sort_values('order_id')
-        sample = candidates.sample(n=min(150, len(candidates)), random_state=42).drop(columns='normalized')
-        for column in ['annotator_a_polarity', 'annotator_b_polarity', 'adjudicated_polarity',
-                       'intensity', 'mixed_or_uncertain', 'notes']:
-            sample[column] = ''
-        sample.to_csv(sample_path, index=False, encoding='utf-8-sig')
-    audit_manifest = destination/'sentiment_audit_manifest.json'
-    if not audit_manifest.exists():
-        audit_manifest.write_text(json.dumps(dict(
-            seed=42, sampling='按order_id排序后均匀无放回抽样，排除已有人工复核ID',
-            source_sha256=hashes, sample_ids=pd.read_csv(sample_path).order_id.tolist(),
-            purpose='历史测试集回顾盲审，非独立测试，禁止加入训练'), ensure_ascii=False, indent=2)+'\n')
     metadata = {
         'cohort_retention': ('首购月份的30/60/90天累计复购率', '客户-首购月-跨度',
             '完整随访队列内的客户数；不完整队列比率留空',
@@ -106,14 +83,13 @@ def run(source, destination):
         tables.append(dict(file=path.name, rows=len(frame), question=question, grain=grain,
                            denominator=denominator, limitations=limits,
                            sha256=hashlib.sha256(path.read_bytes()).hexdigest()))
-    evidence = dict(schema_version=1, window_start=str(start.date()), window_end=str(end.date()),
+    evidence = dict(schema_version=EVIDENCE_SCHEMA, window_start=str(start.date()), window_end=str(end.date()),
         cohort_history_start=str(sales_dates.min().date()), currency='BRL',
         scope='全局离线有效销售；队列识别使用截止日以前全部历史，其他业务表使用配置窗口',
-        source_directory=str(source.resolve()), source_sha256=hashes,
+        source_sha256=hashes,
         selected_forecast_model=config.selected_model, tables=tables,
-        sentiment_audit=dict(file=sample_path.name, status='pending_human_annotation',
-            rows=len(pd.read_csv(sample_path)), sha256=hashlib.sha256(sample_path.read_bytes()).hexdigest(),
-            limitation='既有弱标签测试集盲审，已被历史评估使用，不是独立金标准；不得加入训练；重跑保留人工填写'))
+        sentiment_audit=dict(file='sentiment_model_comparison.csv', status='not_human_validated',
+            limitation='情感分类使用评分弱标签和时间留出测试，不是独立人工标注金标准。'))
     cohort = results['cohort_retention']
     eligible = cohort.loc[cohort.horizon_days.eq(90) & cohort.fully_observed]
     n, repeats = int(eligible.eligible_customers.sum()), int(eligible.repeat_customers.sum())
@@ -146,9 +122,8 @@ def run(source, destination):
         f'测试区间平均宽度为{(interval.upper_brl-interval.lower_brl).mean():,.2f} BRL；覆盖率高也可能只是区间较宽，须同时查看宽度与逐日上下界。',
         '校准只使用验证数据；同时报告按跨度、月份和星期的误差。验证样本仅28个，选模与校准共用验证集且时序非独立，不能承诺90%覆盖。只为验证过的1–7天提供区间；8–28天无匹配跨度校准，区间留空。56天测试无法验证年度季节性。',
         '日历覆盖表将月销售额、日均、零销售日、无订单日并列；日均包含零销售日，日额相加得到月额。不能由缺订单日期断定零销售或采集缺失。', '',
-        '## 情感人工评估：仍待真实标注', '',
-        'sentiment_blind_audit.csv提供150条固定种子均匀抽样的历史测试评论，隐藏星级、弱标签及模型预测。两位标注者分别填写，再裁决分歧；未生成任何人工标签或金标准指标。重跑不会覆盖人工填写。',
-        '这些评论来自已经反复评估的历史测试集，只能作为回顾盲审，不能声称独立测试。真正独立评估还需采集未参与训练、调参或既有测试的新评论，并按V2规范双人标注，报告一致率、Cohen κ、各类样本量和宏F1；在完成前冻结模型，不继续用该批标签调参。', '',
+        '## 情感分类边界', '',
+        '使用评分弱标签和时间留出测试；不依赖本机人工标注，不报告人工金标准指标。', '',
         '## 证据交接', '',
         'evidence.json记录每张表的问题、窗口、粒度、分母、局限、行数及源文件/输出SHA-256。各CSV保留完整明细；本报告直接来自本次计算。',
         '重新生成基础数据或预测后，需重跑run_supplement.py同步证据；不自动训练任何模型。', '']

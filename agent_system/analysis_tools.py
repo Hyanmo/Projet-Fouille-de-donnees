@@ -10,15 +10,14 @@ import pandas as pd
 
 from .diagnosis import table_records
 from .roles import ROLES
+from traditional_analysis.olist_analysis.supplement import EVIDENCE_SCHEMA, EVIDENCE_SOURCES
 
 TABLES = {
     'cohort_retention', 'segmented_anomalies', 'satisfaction_uncertainty',
     'forecast_horizon_metrics', 'forecast_interval_test', 'forecast_interval_coverage',
     'forecast_intervals', 'forecast_calendar_coverage', 'forecast_period_metrics',
 }
-SOURCES = {'orders_prepared.csv', 'items_prepared.csv', 'ml_forecast_backtest.csv',
-           'ml_forecast.csv', 'daily_sales.csv', 'ml_forecast_config.csv',
-           'retrain_v2/test_predictions.csv', 'neutral_review/review_samples.csv'}
+SOURCES = set(EVIDENCE_SOURCES)
 PERMISSIONS = {
     'supervisor': {'scope', 'upstream', 'audit'},
     'data': {'scope', 'validate_sources', 'calendar'},
@@ -78,8 +77,8 @@ class AnalysisTools:
 
     def validate_sources(self):
         m = self.manifest
-        if m.get('schema_version') != 1:
-            raise ValueError('不支持的补强证据版本')
+        if m.get('schema_version') != EVIDENCE_SCHEMA:
+            raise ValueError('证据版本已变更，请重跑 make data')
         if any(value is None for value in self.scope().values()):
             raise ValueError('证据清单缺少窗口或统计口径')
         if set(m['source_sha256']) != SOURCES:

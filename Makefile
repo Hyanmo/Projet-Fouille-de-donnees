@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := app
-.PHONY: setup setup-data data app test
+.PHONY: setup setup-data data app test test-data
 PYTHON ?= python3.11
 VENV ?= .venv
 APP_PYTHON := $(CURDIR)/$(VENV)/bin/python
@@ -23,3 +23,6 @@ app:
 test:
 	"$(APP_PYTHON)" -m unittest discover -s agent_system/tests
 	"$(APP_PYTHON)" -m unittest discover -s dashboard/tests
+
+test-data:
+	PYTHONPATH=traditional_analysis "$(APP_PYTHON)" -m unittest discover -s traditional_analysis/tests
