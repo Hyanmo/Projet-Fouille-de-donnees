@@ -15,7 +15,11 @@ Le système analyse les ventes du jeu public Olist et fournit un tableau de bord
 
 Dépendances : tableau de bord → Agents → analyses. Les résultats générés ne sont pas inclus dans Git.
 
-## Installation
+## Lancement
+
+Depuis la racine (Python 3.11 et Make), exécutez **make setup**. Pour une première reproduction, placez les CSV Olist comme indiqué ci-dessous, puis lancez **make setup-data** et **make data**. Avec des résultats déjà générés, passez directement à **make app**. **make test** vérifie les règles et l’interface bilingue. Le parcours à ordre fixe reste disponible en ligne de commande pour les comparaisons.
+
+### Installation manuelle
 
 Depuis la racine, avec Python 3.11 :
 

@@ -6,7 +6,9 @@
 
 仓库只包含源码、Notebook、测试和文档；原始数据、生成结果、虚拟环境、模型权重和密钥不提交。新机器先按 [数据说明](traditional_analysis/data/README.md) 准备数据并运行分析，再启动看板。完整环境安装与复现顺序见 [法语 README](README.fr.md)。
 
-各阶段独立存放。先阅读对应目录的README，不需要在传统分析文件夹中寻找Agent或界面代码。
+## 统一入口
+
+从项目根目录执行，需 Python 3.11 和 Make。首次运行用 **make setup** 安装看板与规则基线依赖，不下载大模型。按数据说明放置 Olist CSV 后，用 **make setup-data** 安装分析依赖，再用 **make data** 生成分析证据。已有证据可跳过数据重建。用 **make app** 启动看板，**make test** 验证规则助手和中法界面。固定顺序仅保留为命令行评估对照。
 
 ```text
 data mining/
@@ -60,4 +62,4 @@ agent_system/.venv/bin/python -m agent_system.cli --month 2018-06
 
 在看板“六角色分析”输入问题，由主管按规则选择并管理子Agent，按证据决定补查，按用户请求整理建议；模型调用为零。命令行：`agent_system/.venv/bin/python -m agent_system.cli --workflow supervised --question '30天客户复购率如何？'`。运行产物保存在 `agent_system/outputs/supervised_workflow/`，含已选/跳过角色、主管决策、动态依赖和工具轨迹。
 
-原完整顺序流程保留为对照：`agent_system/.venv/bin/python -m agent_system.cli --workflow analysis`，或看板切换“固定顺序对照”；产物保存在 `agent_system/outputs/analysis_workflow/`。目前均使用全局传统分析证据，不接大模型。
+原完整顺序流程保留为对照：`agent_system/.venv/bin/python -m agent_system.cli --workflow analysis`；产物保存在 `agent_system/outputs/analysis_workflow/`。目前均使用全局传统分析证据，不接大模型。

@@ -1,4 +1,4 @@
-"""Dashboard entry for the six-role offline sequential analysis backend."""
+"""Dashboard entry for the supervised offline analysis baseline."""
 import json
 
 import pandas as pd
@@ -14,30 +14,24 @@ def input_signature(outputs):
 
 
 def analysis_workflow_view(outputs):
-    from agent_system.analysis_workflow import run_analysis_workflow
     from agent_system.supervised_workflow import run_supervised_workflow
     from agent_system.diagnosis import save_run
-    from agent_system.paths import ANALYSIS_RUN_OUTPUTS, SUPERVISED_RUN_OUTPUTS
+    from agent_system.paths import SUPERVISED_RUN_OUTPUTS
 
     st.info('主管按问题分派 · 无大模型 · 使用传统分析证据。主管按规则选择子Agent、安排依赖，并按返回证据决定是否补查。')
-    mode = st.radio('编排方式', ['主管按问题分派', '固定顺序对照'], horizontal=True, key='analysis_orchestration')
-    question = ''
-    if mode == '主管按问题分派':
-        question = st.text_area('分析问题', value=translate('30天客户复购率如何？'), max_chars=2000, key='analysis_question').strip()
-        st.caption('示例：30天复购率如何？／销售预测准确吗，有什么建议？／延误与差评有什么关系？／为什么销售下降？请给建议。未请求建议时不调用策略角色。')
-        st.write('主管识别问题 → 数据校验 → 所需分析师 → 必要的背景补查 → 按需整理建议 → 主管审查')
-    else:
-        st.write('主管确认范围 → 数据工程师校验 → 销售分析师 → 客户分析师 → 满意度分析师 → 商业策略师 → 主管审查')
+    question = st.text_area('分析问题', value=translate('30天客户复购率如何？'), max_chars=2000, key='analysis_question').strip()
+    st.caption('示例：30天复购率如何？／销售预测准确吗，有什么建议？／延误与差评有什么关系？／为什么销售下降？请给建议。未请求建议时不调用策略角色。')
+    st.write('主管识别问题 → 数据校验 → 所需分析师 → 必要的背景补查 → 按需整理建议 → 主管审查')
     st.caption('本流程使用全局离线快照，忽略顶部日期、州和品类筛选。队列与业务统计的观察窗口分别保留，不与局部月度诊断混用。')
     signature = input_signature(outputs)
-    request = (mode, question)
-    if st.button('运行主管分派（无大模型）' if question or mode == '主管按问题分派' else '运行固定顺序对照（无大模型）', type='primary', key='run_analysis_workflow'):
+    if st.button('运行主管分派（无大模型）', type='primary',
+                 key='run_analysis_workflow', disabled=not question):
         try:
             with st.spinner('依次调用证据工具、分析结果、整理建议并审查引用…'):
-                result = run_supervised_workflow(outputs, question) if mode == '主管按问题分派' else run_analysis_workflow(outputs)
-                target = save_run(result, SUPERVISED_RUN_OUTPUTS if mode == '主管按问题分派' else ANALYSIS_RUN_OUTPUTS)
+                result = run_supervised_workflow(outputs, question)
+                target = save_run(result, SUPERVISED_RUN_OUTPUTS)
             st.session_state['analysis_workflow_run'] = {
-                'signature': signature, 'request': request, 'output': result, 'folder': str(target)}
+                'signature': signature, 'request': question, 'output': result, 'folder': str(target)}
         except (OSError, ValueError) as exc:
             st.session_state.pop('analysis_workflow_run', None)
             st.error(f'运行或保存失败：{exc}')
@@ -45,7 +39,7 @@ def analysis_workflow_view(outputs):
     if not saved:
         st.caption('点击运行后展示真实角色输出、工具调用记录和带证据的建议；不会读取已有中文报告充当分析。')
         return
-    if saved.get('request') != request:
+    if saved.get('request') != question:
         st.info('问题或编排方式已改变，请重新运行；不展示旧问题的结果。')
         return
     if saved['signature'] != input_signature(outputs):

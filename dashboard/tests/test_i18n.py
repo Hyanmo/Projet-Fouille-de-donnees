@@ -84,6 +84,14 @@ def test_dashboard_language_switch_all_pages():
     for page in PAGES:
         app.radio(key='page').set_value(page).run()
         assert not app.exception, (page, [e.message for e in app.exception])
+    app.radio(key='page').set_value('六角色分析').run()
+    assert all(widget.key != 'analysis_orchestration' for widget in app.radio)
+    run = "run_analysis_workflow"
+    app.text_area(key='analysis_question').set_value('   ').run()
+    assert app.button(key=run).disabled
+    app.text_area(key='analysis_question').set_value(ROUTING_CASES[0][1]).run()
+    assert not app.button(key=run).disabled
+    app.radio(key='page').set_value('项目完成度').run()
     app.selectbox(key='ui_language').select('zh').run()
     assert not app.exception
     assert app.session_state['states'] == ['SP']

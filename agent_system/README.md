@@ -29,7 +29,7 @@ agent_system/.venv/bin/python -m agent_system.cli --workflow supervised --questi
 
 ## 固定顺序全局分析：保留对照
 
-看板选择“六角色分析 → 固定顺序对照”，点击运行。也可以执行：
+该对照只保留在命令行，不占用看板入口：
 
 ```bash
 agent_system/.venv/bin/python -m agent_system.cli --workflow analysis
