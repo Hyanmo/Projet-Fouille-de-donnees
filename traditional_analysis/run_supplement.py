@@ -103,31 +103,6 @@ def run(source, destination):
         forecast_test_interval_coverage=float(interval.covered.mean()),
         forecast_mean_interval_width_brl=float((interval.upper_brl-interval.lower_brl).mean()))
     (destination/'evidence.json').write_text(json.dumps(evidence, ensure_ascii=False, indent=2)+'\n')
-    report = ['# 传统分析补强报告', '',
-        f'配置窗口：{start:%Y-%m-%d} 至 {end:%Y-%m-%d}；货币BRL。全部为历史离线结果，不随看板筛选变化。', '',
-        '## 队列复购', '',
-        f'完整90天队列共有{n:,}名客户，其中{repeats:,}名在首单后90天内复购，累计复购率{repeats/n:.2%}。' if n else '没有完整90天队列。',
-        '按首购月提供30/60/90天曲线和Wilson95%区间。不完整队列保留样本数但隐藏比率；这不是每月活跃留存。', '',
-        '## 分层异常与变化分解', '',
-        f'共{len(anomalies):,}个分组月份，销售额可评分{int(anomalies.sales_brl_scorable.sum()):,}个，下降筛查标记{int(anomalies.decline_alert.sum()):,}个。',
-        '基期为严格前6个月，各月和当月至少30单；MAD为0或样本不足不评分。销售变化拆为订单数效应和单均金额效应，两者之和严格等于金额变化；新品类/退出品类因客单价无定义而不分解。品类金额变化可汇总定位商品结构变化，但不能当作因果效应。', '',
-        '## 满意度可靠性', '',
-        '按总体、州和品类，并按准时/延误/配送未知分层；导出评分分母、配送分母、缺评量、差评和延误率的Wilson95%区间。',
-        '以下总体配送分层仅反映关联；评分缺失、地区结构和商品结构可能影响结果：', '',
-        '| 配送组 | 订单 | 有评分 | 差评率 | 95%区间 |', '|---|---:|---:|---:|---|']
-    for row in satisfaction.loc[satisfaction.dimension.eq('overall')].itertuples():
-        report.append(f'| {row.delivery_group} | {row.orders:,} | {row.reviewed_orders:,} | {row.low_review_rate:.2%} | [{row.low_review_ci95_low:.2%}, {row.low_review_ci95_high:.2%}] |')
-    report += ['', '## 预测解释', '',
-        f'继续使用验证集选定的{config.selected_model}，历史截止日{end:%Y-%m-%d}。名义90%的验证残差区间在{len(interval)}个测试日的经验覆盖率为{interval.covered.mean():.2%}。',
-        f'测试区间平均宽度为{(interval.upper_brl-interval.lower_brl).mean():,.2f} BRL；覆盖率高也可能只是区间较宽，须同时查看宽度与逐日上下界。',
-        '校准只使用验证数据；同时报告按跨度、月份和星期的误差。验证样本仅28个，选模与校准共用验证集且时序非独立，不能承诺90%覆盖。只为验证过的1–7天提供区间；8–28天无匹配跨度校准，区间留空。56天测试无法验证年度季节性。',
-        '日历覆盖表将月销售额、日均、零销售日、无订单日并列；日均包含零销售日，日额相加得到月额。不能由缺订单日期断定零销售或采集缺失。', '',
-        '## 情感分类边界', '',
-        '使用评分弱标签和时间留出测试；不依赖本机人工标注，不报告人工金标准指标。', '',
-        '## 证据交接', '',
-        'evidence.json记录每张表的问题、窗口、粒度、分母、局限、行数及源文件/输出SHA-256。各CSV保留完整明细；本报告直接来自本次计算。',
-        '重新生成基础数据或预测后，需重跑run_supplement.py同步证据；不自动训练任何模型。', '']
-    (destination/'report_zh.md').write_text('\n'.join(report))
     return results
 
 
@@ -138,4 +113,4 @@ if __name__ == '__main__':
     parser.add_argument('--output-dir', type=Path, default=root/'outputs'/'supplement')
     args = parser.parse_args()
     run(args.source_dir, args.output_dir)
-    print(f'补强完成：{args.output_dir.resolve()}/report_zh.md')
+    print(f'补强完成：{args.output_dir.resolve()}')

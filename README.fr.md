@@ -19,6 +19,8 @@ Dépendances : tableau de bord → Agents → analyses. Les résultats généré
 
 Depuis la racine (Python 3.11 et Make), exécutez **make setup**. Pour une première reproduction, placez les CSV Olist comme indiqué ci-dessous, puis lancez **make setup-data** et **make data**. Avec des résultats déjà générés, passez directement à **make app**. **make test** vérifie les règles et l’interface bilingue. Le parcours à ordre fixe reste disponible en ligne de commande pour les comparaisons.
 
+Les cahiers 01–10 documentent aussi l’ajustement des hyperparamètres, l’arrêt anticipé et les essais d’annotation. make setup-experiments installe leurs dépendances optionnelles. Les scripts conservent les métriques et les figures sans générer de rapports Markdown redondants.
+
 ### Installation manuelle
 
 Depuis la racine, avec Python 3.11 :

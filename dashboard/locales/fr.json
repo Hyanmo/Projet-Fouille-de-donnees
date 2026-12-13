@@ -434,5 +434,12 @@
   "近期单次客户": "Clients récents à achat unique",
   "近期复购客户": "Clients récents ayant racheté",
   "订单主表存在重复ID，无法保证金额统计正确。": "Identifiants de commande dupliqués ; les montants ne peuvent pas être garantis.",
-  "商品主表存在重复行键。": "Clés de lignes d’articles dupliquées."
+  "商品主表存在重复行键。": "Clés de lignes d’articles dupliquées.",
+  "训练语料主要为葡萄牙语。中法双语界面不代表模型已验证中文或法语评论。": "Le modèle a été entraîné principalement sur des avis en portugais. L’interface bilingue ne signifie pas que le modèle est validé sur des avis en chinois ou en français.",
+  "输入葡萄牙语评论": "Saisir un avis en portugais",
+  "预测文本情感": "Prédire le sentiment",
+  "预测：正面": "Prédiction : positif",
+  "预测：中性": "Prédiction : neutre",
+  "预测：负面": "Prédiction : négatif",
+  "无法读取本地情感模型，请先执行 make setup-data 和 make data。": "Impossible de charger le modèle local. Exécutez d’abord make setup-data et make data."
 }

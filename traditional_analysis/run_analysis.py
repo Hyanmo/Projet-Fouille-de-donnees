@@ -18,7 +18,6 @@ def main():
     except (FileNotFoundError, ValueError) as error:
         parser.exit(2, f'{error}\n')
     print(f'完成：{len(results)} 份分析表；输出目录：{args.output_dir.resolve()}')
-    print(f'中文报告：{(args.output_dir / "report_zh.md").resolve()}')
 
 
 if __name__ == '__main__':

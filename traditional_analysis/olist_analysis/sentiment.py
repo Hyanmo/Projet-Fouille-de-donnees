@@ -51,6 +51,12 @@ def make_classifier(name):
         return LogisticRegression(max_iter=500, random_state=42)
     if name == 'linear_svm':
         return LinearSVC(C=1.0, max_iter=3000, random_state=42)
+    if name == 'mlp':  # Used by the optional tuning workflow, not the default fit.
+        from sklearn.neural_network import MLPClassifier
+        return MLPClassifier(hidden_layer_sizes=(32,), alpha=0.01, batch_size=256,
+                             learning_rate_init=0.001, max_iter=60,
+                             early_stopping=False, n_iter_no_change=6,
+                             tol=1e-3, random_state=42)
     raise ValueError(f'Unknown classifier: {name}')
 
 
@@ -153,5 +159,13 @@ def analyze_sentiment(orders, artifact_dir=None):
 
 
 def predict_sentiment_bundle(bundle, texts):
+    texts = pd.Series(texts, dtype=str).str.lower().str.replace(r'\s+', ' ', regex=True).str.strip()
+    if bundle.get('input_kind') == 'sequence':
+        return bundle['classifier'].predict(texts)
     features = bundle['vectorizer'].transform(texts)
+    rule = bundle.get('decision_rule', {})
+    if rule.get('kind') == 'neutral_bias':
+        from .neutral_rules import neutral_bias_predict
+        return neutral_bias_predict(bundle['classifier'].decision_function(features),
+                                    bundle['classifier'].classes_, rule['bias'])
     return bundle['classifier'].predict(features)

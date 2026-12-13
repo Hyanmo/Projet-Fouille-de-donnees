@@ -416,6 +416,15 @@ elif page == '情感模型':
         st.dataframe(table, hide_index=True, width='stretch')
         download(table, 'sentiment_model_comparison.csv')
     st.caption('页面展示离线模型评估，不将星级分布冒充评论文本情感结果；未对当前筛选评论运行推理。')
+    st.caption('训练语料主要为葡萄牙语。中法双语界面不代表模型已验证中文或法语评论。')
+    comment = st.text_area('输入葡萄牙语评论', max_chars=1200, key='sentiment_input')
+    if st.button('预测文本情感', disabled=not comment.strip(), key='classify_sentiment'):
+        from dashboard.sentiment_predict import classify
+        try:
+            label = classify(OUT / 'models' / 'sentiment_selected.joblib', comment)
+            st.success({'positive': '预测：正面', 'neutral': '预测：中性', 'negative': '预测：负面'}[label])
+        except (ImportError, OSError, ValueError, KeyError) as exc:
+            st.warning('无法读取本地情感模型，请先执行 make setup-data 和 make data。')
 
 elif page == '情景模拟':
     st.subheader('价格与销量假设')
@@ -439,10 +448,7 @@ elif page == '项目完成度':
         review_file = 'analysis_review_fr.md' if language() == 'fr' else 'analysis_review.md'
         st.markdown((PROJECT_ROOT / 'docs' / review_file).read_text(encoding='utf-8'))
     with supplement:
-        report_path = OUT / 'supplement' / 'report_zh.md'
-        if report_path.exists():
-            st.caption('历史研究报告原文（中文） / Rapport de recherche original (chinois)')
-            st.code(report_path.read_text(encoding='utf-8'), language='markdown')
+        if (OUT / 'supplement' / 'evidence.json').exists():
             st.subheader('结果明细与导出')
             choices = {'队列累计复购': 'cohort_retention', '州与品类异常': 'segmented_anomalies',
                        '满意度分层与区间': 'satisfaction_uncertainty', '预测跨度误差': 'forecast_horizon_metrics',
