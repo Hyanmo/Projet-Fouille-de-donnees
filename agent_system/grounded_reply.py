@@ -7,7 +7,7 @@ import json
 import re
 import time
 
-MODEL = "Qwen/Qwen2.5-3B-Instruct"
+MODEL = "Qwen/Qwen2.5-1.5B-Instruct"
 DIRECTION = {
     "zh": {"decline": "下降", "increase": "上升", "unchanged": "基本持平"},
     "fr": {"decline": "en baisse", "increase": "en hausse", "unchanged": "stable"},
