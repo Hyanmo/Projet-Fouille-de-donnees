@@ -31,6 +31,8 @@ class RetrainV2Tests(unittest.TestCase):
         pd.testing.assert_frame_equal(original,before)
         with self.assertRaises(ValueError):
             apply_v2_labels(original,parse_v2_annotations(annotations()),{'a'})
+        with self.assertRaises(ValueError):
+            apply_v2_labels(original,parse_v2_annotations(annotations()),{'c'})
 
     def test_rejects_neutral_with_weak_intensity_or_unknown_label(self):
         data=annotations()

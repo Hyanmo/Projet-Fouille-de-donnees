@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := app
-.PHONY: setup setup-data setup-experiments data app test test-data test-experiments
+.PHONY: setup setup-data setup-experiments data sentiment-v2 app test test-data test-experiments
 PYTHON ?= python3.11
 VENV ?= .venv
 APP_PYTHON := $(CURDIR)/$(VENV)/bin/python
@@ -19,6 +19,10 @@ setup-experiments: setup-data
 data:
 	"$(APP_PYTHON)" traditional_analysis/run_analysis.py
 	"$(APP_PYTHON)" traditional_analysis/run_supplement.py
+
+sentiment-v2:
+	@test -n "$(ANNOTATIONS)" || { echo "Provide ANNOTATIONS=/path/to/local-v2.csv"; exit 2; }
+	"$(APP_PYTHON)" traditional_analysis/run_retrain_v2.py --annotations "$(ANNOTATIONS)"
 
 app:
 	cd dashboard && "$(APP_PYTHON)" -m streamlit run app.py --server.address=127.0.0.1

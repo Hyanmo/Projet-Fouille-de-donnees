@@ -1,0 +1,88 @@
+{
+  "default_model": "svm_neutral_adjusted",
+  "models": {
+    "svm_baseline": {
+      "trial_id": "w1_b0",
+      "neutral_multiplier": 1.0,
+      "bias": 0.0
+    },
+    "svm_neutral_adjusted": {
+      "trial_id": "w0.5_b0.4",
+      "neutral_multiplier": 0.5,
+      "bias": 0.4
+    },
+    "mlp_tuned": {
+      "trial_id": "13_mlp",
+      "config": {
+        "seed": 42,
+        "learning_rate": 0.0003,
+        "max_epochs": 100,
+        "patience": 8
+      },
+      "epochs": 14,
+      "validation_macro_f1": 0.6752138817461869
+    },
+    "textcnn_tuned": {
+      "config": {
+        "max_vocabulary": 10000,
+        "sequence_length": 64,
+        "embedding_dim": 32,
+        "filters": 16,
+        "kernels": [
+          3,
+          4,
+          5
+        ],
+        "dropout": 0.3,
+        "batch_size": 128,
+        "learning_rate": 0.001,
+        "max_epochs": 40,
+        "patience": 10,
+        "seed": 42,
+        "initialization": "small_embedding_gated",
+        "scheduler": "plateau",
+        "lr_patience": 1,
+        "min_epochs": 10,
+        "lr_grace_epochs": 5,
+        "lr_cooldown": 5,
+        "learning_rate_schedule": [
+          0.001,
+          0.001,
+          0.001
+        ]
+      },
+      "epochs": 3,
+      "epochs_observed": 17
+    },
+    "gru_tuned": {
+      "config": {
+        "max_vocabulary": 10000,
+        "sequence_length": 64,
+        "embedding_dim": 32,
+        "hidden_size": 32,
+        "dropout": 0.3,
+        "batch_size": 128,
+        "learning_rate": 0.003,
+        "max_epochs": 40,
+        "patience": 10,
+        "seed": 42,
+        "initialization": "default",
+        "scheduler": "plateau",
+        "lr_patience": 1,
+        "min_epochs": 10,
+        "lr_grace_epochs": 5,
+        "lr_cooldown": 5,
+        "learning_rate_schedule": [
+          0.003,
+          0.003,
+          0.003,
+          0.003,
+          0.003,
+          0.0015
+        ]
+      },
+      "epochs": 6,
+      "epochs_observed": 17
+    }
+  }
+}

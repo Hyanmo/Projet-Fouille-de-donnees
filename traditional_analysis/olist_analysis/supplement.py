@@ -4,11 +4,10 @@ import math
 import numpy as np
 import pandas as pd
 
-EVIDENCE_SCHEMA = 2
+EVIDENCE_SCHEMA = 3
 EVIDENCE_SOURCES = (
     'orders_prepared.csv', 'items_prepared.csv', 'ml_forecast_backtest.csv',
     'ml_forecast.csv', 'daily_sales.csv', 'ml_forecast_config.csv',
-    'sentiment_model_comparison.csv',
 )
 
 

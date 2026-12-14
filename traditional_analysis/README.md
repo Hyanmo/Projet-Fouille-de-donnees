@@ -1,46 +1,36 @@
-# Olist 传统分析：提交版
+# Olist 传统数据挖掘
 
-用 8 张公开 CSV 生成可供看板和智能体复用的统计证据。本层不依赖大模型、人工标注工作表或旧实验结果。
+用公开 Olist CSV 构建订单/商品两种粒度，保留从数据探查到模型验证的过程，不依赖大模型。原始数据、人工标注、模型文件及运行结果均留在本地。
 
 ## 复现
 
-1. 按 [数据说明](data/README.md) 放置原始 Olist CSV。
-2. 在项目根目录执行 make setup-data 和 make data。前者安装依赖；后者完成清洗、核心统计、模型训练与证据校验。
-3. 执行 make app 查看中法双语看板，执行 make test-data 验证传统分析。原始 CSV、训练后的模型和结果文件只在本地生成。
+1. 按 [数据说明](data/README.md) 放置 Olist CSV。
+2. 在项目根目录执行 `make setup-data && make data`：清洗、销售与客户统计、异常、历史预测和统计证据。
+3. 执行 `make test-data` 验证传统管线，`make app` 启动看板。评论模型只有 V2，需单独准备本地标注才能训练。
 
-| 保留的能力 | 实现 |
+| Notebook | 探查与分析 |
 |---|---|
-| 数据质量、字段字典、去重与关联 | 区分订单和商品行，防止金额重复累计 |
-| 销售与经营分析 | 销售、客单价、产品/类别/地区、时期比较、MAD 异常 |
-| 客户分析 | RFM、复购、30/60/90 天完整队列；不将复购率当作未来流失概率 |
-| 配送与满意度 | 独立分母、差评与延误的分层分析及区间；不作因果推断 |
-| 销售预测 | 朴素基线、随机森林和 XGBoost；用验证期误差选模，最终保留一个模型文件 |
-| 文本情感 | TF-IDF + 线性 SVM/逻辑回归、与多数类对照；按时间留出，按验证期宏 F1 选模，保存一个模型文件 |
-| 情景模拟 | 给定价格变化与假设销量时的金额变化，不是需求预测 |
+| [01](01_data_preparation.ipynb) | 原始样本、候选键、重复连接反例、日期边界与缺失、口径决策及金额守恒 |
+| [02](02_business_analysis.ipynb) | 销售、产品与地区、RFM、复购、配送与满意度 |
+| [03](03_sales_forecast_anomalies.ipynb) | 异常筛查、月度基线与逐月回测 |
+| [04](04_daily_forecast_models.ipynb) | 日级基线、随机森林和 XGBoost，验证期选模、固定测试对照 |
+| [05](05_sentiment_v2.ipynb) | 仅情感 V2：人工覆盖、固定时间测试、中性类别取舍、葡语推理 |
+| [06](06_statistical_evidence.ipynb) | 完整随访队列、分组异常、满意度分母与预测区间 |
 
-情感标签来自星级，不能作为人工情感金标准。预测是历史回测，不能作为今天的预测。数据不含完整成本，不汇报真实利润。
+## 情感 V2
 
-## 实验路径（01–10）
+已有 V2 标签可直接给训练入口（不必复跑 V1 或旧调参脚本）。若没有标注，从非测试窗口生成一份待填写样本：
 
-| 步骤 | 内容 |
-|---|---|
-| [01](01_data_preparation.ipynb)、[02](02_business_analysis.ipynb) | 数据清洗，销售、客户、配送与满意度 |
-| [03](03_sales_forecast_anomalies.ipynb)、[04](04_forecast_sentiment_models.ipynb) | 预测、异常、历史回测、文本分类模型比较与新评论推理 |
-| [05](05_sentiment_tuning.ipynb)、[06](06_svm_neural_early_stopping.ipynb) | 18 组 MLP/TextCNN/GRU 初始化与学习率实验；24 组线性 SVM 特征、正则化及权重实验；CNN/GRU 早停对照 |
-| [07](07_neutral_class_review.ipynb) | 中性类权重与边界搜索、人工抽样复核 |
-| [08](08_annotation_audit.ipynb)、[09](09_sentiment_retraining.ipynb) | 人工标签核对、V2 重训及固定测试复评 |
-| [10](10_statistical_evidence.ipynb) | 队列、异常、满意度、预测区间和带来源的统计证据 |
-
-从项目根目录执行 **make setup-experiments** 为研究实验额外安装 PyTorch。默认 **make data** 仍运行可复现的轻量预测和情感分类，不自动触发耗时调参或改写人工标签。按顺序运行：
-
-```
-.venv/bin/python traditional_analysis/run_sentiment_tuning.py
-.venv/bin/python traditional_analysis/run_svm_earlystop.py
-.venv/bin/python traditional_analysis/run_neutral_review.py
+```bash
+.venv/bin/python traditional_analysis/run_retrain_v2.py --prepare-annotations traditional_analysis/outputs/annotations_v2.csv
+# 按 annotation_guide_zh.md 人工阅读并填写，不用星级填充人工字段
+make sentiment-v2 ANNOTATIONS=traditional_analysis/outputs/annotations_v2.csv
 ```
 
-07 完成人工填写后，08 使用 run_manual_audit.py 核对；09 的标注结构见 [标注规范](annotation_guide_zh.md)，在本地保留和备份人工样本后可用 finalize_sentiment_annotations.py 升级结构，再用 run_retrain_v2.py 重训。没有人工数据时停在 07，不生成或虚构标注。续跑会校验数据和代码指纹；如果旧目录不匹配，请另选输出目录，不覆盖已有实验。
+训练会核对评论原文与样本范围，拒绝测试集记录。默认重训固定的基础与中性调整两支 V2 SVM，后者是测试前已冻结的默认模型；如需其余 V2 对照，运行 `make setup-experiments` 后用 `run_retrain_v2.py --annotations … --include-neural --output-dir …` 另建实验目录。历史选参配置随源码保存，训练不会重新按测试分数选模。已有人工标注不改写；已有完整输出不能覆盖。看板仅读取默认目录 `traditional_analysis/outputs/retrain_v2/` 下已完成的 V2，不静默回退。
 
-旧实验可以在对应 Notebook 中直接浏览本地存档；新实验写入传统分析目录中的 outputs，不覆盖存档。
+人工覆盖仅用于少量训练记录，剩余训练标签及全测试集仍来自评分。正式报告须保留这个限制；未验证中文或法语评论，也未训练情感强度预测。
 
-每个阶段输出评估 CSV、配置/证据 JSON、图表与模型，Notebook 直接读取。流水线不再重复生成 Markdown 分析报告。项目进度报告与分析产物不同，仍按约定只留本地。
+## 交付边界
+
+传统数据挖掘已覆盖课程所列的核心统计与多项进阶能力。预测是历史回测，情景是显式假设下的算术模拟，评分和延误只是关联。若要提升 V2 的结论强度，下一步是单独盲标一组时间留出的葡语评论，而不是在同一弱标签测试集上继续调参。项目总验收还包括 CrewAI、MCP、对话、可复现演示与最终报告。

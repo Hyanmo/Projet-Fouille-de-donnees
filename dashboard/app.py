@@ -408,23 +408,28 @@ elif page == '预测与异常':
 
 elif page == '情感模型':
     st.subheader('评论文本情感分类')
-    st.warning('模型用评论文本预测情感方向。训练和测试标签来自评分，测试按日期留出，不是人工情感金标准。')
-    table = result('sentiment_model_comparison.csv')
+    st.warning('V2 用少量人工方向修正训练标签；其余训练数据与按日期留出的测试集仍使用评分弱标签，不是人工情感金标准。')
+    v2_ready = (OUT / 'retrain_v2' / 'completion.json').is_file()
+    table = result('retrain_v2/v2_test_metrics.csv') if v2_ready else None
+    if not v2_ready:
+        st.info('未找到已完成的 V2 模型。请按传统分析说明准备本地 V2 标注并重训；不回退到旧模型。')
     if table is not None:
         metric = st.radio('模型比较指标', ['macro_f1', 'accuracy', 'neutral_f1'], horizontal=True)
         chart(px.bar(table, x='model', y=metric, labels={'model': '模型'}), 'sentiment_models')
         st.dataframe(table, hide_index=True, width='stretch')
-        download(table, 'sentiment_model_comparison.csv')
+        download(table, 'v2_test_metrics.csv')
     st.caption('页面展示离线模型评估，不将星级分布冒充评论文本情感结果；未对当前筛选评论运行推理。')
     st.caption('训练语料主要为葡萄牙语。中法双语界面不代表模型已验证中文或法语评论。')
     comment = st.text_area('输入葡萄牙语评论', max_chars=1200, key='sentiment_input')
-    if st.button('预测文本情感', disabled=not comment.strip(), key='classify_sentiment'):
+    if st.button('预测文本情感', disabled=not comment.strip() or not v2_ready, key='classify_sentiment'):
         from dashboard.sentiment_predict import classify
         try:
-            label = classify(OUT / 'models' / 'sentiment_selected.joblib', comment)
+            label = classify(OUT / 'retrain_v2' / 'models' / 'sentiment_selected.joblib', comment)
             st.success({'positive': '预测：正面', 'neutral': '预测：中性', 'negative': '预测：负面'}[label])
-        except (ImportError, OSError, ValueError, KeyError) as exc:
-            st.warning('无法读取本地情感模型，请先执行 make setup-data 和 make data。')
+        except ImportError:
+            st.warning('当前看板环境缺少情感推理依赖；请在同一环境运行 make setup-data。')
+        except (OSError, ValueError, KeyError):
+            st.warning('无法读取本地 V2 模型，请核对重训输出。')
 
 elif page == '情景模拟':
     st.subheader('价格与销量假设')

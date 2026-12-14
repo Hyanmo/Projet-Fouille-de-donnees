@@ -51,9 +51,10 @@ def parse_v2_annotations(samples):
 def apply_v2_labels(training,annotations,test_ids):
     eligible = annotations.loc[annotations['eligible_for_polarity']]
     ids = set(eligible['order_id'])
-    if ids & set(test_ids):
+    reviewed_ids = set(annotations['order_id'])
+    if reviewed_ids & set(test_ids):
         raise ValueError('V2人工标签含测试记录，禁止加入训练')
-    if not ids <= set(training['order_id']):
+    if not reviewed_ids <= set(training['order_id']):
         raise ValueError('V2人工标签有未知训练记录')
     excluded = set(annotations.loc[~annotations['eligible_for_polarity'],'order_id'])
     result = training.loc[~training['order_id'].isin(excluded)].copy()
@@ -68,17 +69,16 @@ def apply_v2_labels(training,annotations,test_ids):
     return result
 
 
-def run_retrain_v2(orders,annotation_path,outputs_dir,output_dir):
-    outputs,output,annotation_path = Path(outputs_dir),Path(output_dir),Path(annotation_path)
+def run_retrain_v2(orders,annotation_path,output_dir,*,include_neural=False):
+    output,annotation_path = Path(output_dir),Path(annotation_path)
     if (output/'manifest.json').exists():
         raise ValueError('V2实验目录已存在，请指定新目录以保留历史结果')
-    raw_samples = pd.read_csv(annotation_path,keep_default_na=False)
+    raw = annotation_path.read_bytes()
+    from io import BytesIO
+    raw_samples = pd.read_csv(BytesIO(raw),keep_default_na=False)
     annotations = parse_v2_annotations(raw_samples)
     comments = prepare_comments(orders)
     train,validation,test = chronological_split(comments)
-    prior_manifest = json.loads((outputs/'neutral_review/manifest.json').read_text())
-    if fingerprint(comments)!=prior_manifest['data_fingerprint']:
-        raise ValueError('原实验数据发生变化，不能仅归因于V2标签更正')
     lookup = comments.set_index('order_id')
     for row in annotations.itertuples():
         if row.order_id not in lookup.index:
@@ -89,29 +89,26 @@ def run_retrain_v2(orders,annotation_path,outputs_dir,output_dir):
     combined = apply_v2_labels(pd.concat([train,validation]),annotations,test['order_id'])
     changed = combined.loc[combined['training_label_v2'].ne(combined['sentiment_label'])].copy()
     eligible = annotations.loc[annotations['eligible_for_polarity']]
-    old_v1 = pd.read_csv(outputs/'manual_review_audit/normalized_annotations.csv',keep_default_na=False)
-    agreement = eligible.merge(old_v1[['order_id','manual_primary']],on='order_id',how='left',validate='one_to_one')
-    changed_from_v1 = int((agreement['manual_polarity_v2']!=agreement['manual_primary']).sum())
-    tuning = json.loads((outputs/'tuning/selected_configs.json').read_text())['models']
-    neural_settings = json.loads((outputs/'svm_earlystop/selected_configs.json').read_text())['neural']
-    rules = json.loads((outputs/'neutral_review/selected_rules.json').read_text())['rules']
-    configs = {'svm_baseline':rules['baseline'],'svm_neutral_adjusted':rules['neutral_focused'],
-               'mlp_tuned':tuning['mlp'],'textcnn_tuned':neural_settings['textcnn'],'gru_tuned':neural_settings['gru']}
+    if not len(eligible):
+        raise ValueError('没有可用于训练的人工 V2 极性标签')
+    frozen = json.loads(Path(__file__).with_name('sentiment_v2_config.json').read_text())
+    configs = {name: config for name, config in frozen['models'].items()
+               if include_neural or name.startswith('svm_')}
     manifest = {'label_schema':VERSION,'annotation_path':str(annotation_path.resolve()),
-        'annotation_sha256':hashlib.sha256(annotation_path.read_bytes()).hexdigest(),
+        'annotation_sha256':hashlib.sha256(raw).hexdigest(),
         'code_sha256':hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         'data_fingerprint':fingerprint(comments),
-        'versions':{name:importlib.metadata.version(name) for name in ['numpy','pandas','scikit-learn','torch']},
+        'versions':{name:importlib.metadata.version(name) for name in (['numpy','pandas','scikit-learn','torch'] if include_neural else ['numpy','pandas','scikit-learn'])},
         'human_polarity_rows':len(eligible),'skipped_rows':len(annotations)-len(eligible),
         'excluded_reviewed_ids':annotations.loc[~annotations['eligible_for_polarity'],'order_id'].tolist(),
         'excluded_reviewed_rows':len(train)+len(validation)-len(combined),
-        'changed_from_rating_labels':len(changed),'changed_from_v1_human':changed_from_v1,
+        'changed_from_rating_labels':len(changed),
         'training_rows':len(combined),'remaining_rating_weak_rows':int(combined['label_source'].eq('rating_weak').sum()),
         'configs_frozen_before_test':True,'hyperparameter_search':False,
         'intensity_model_trained':False,'intensity_reason':'Only weak/none labels present; medium/strong not annotated',
         'intensity_counts':eligible['sentiment_intensity'].value_counts().to_dict(),
         'polarity_counts':eligible['manual_polarity_v2'].value_counts().to_dict(),
-        'default_model':'svm_neutral_adjusted','default_selection':'Frozen from preceding neutral-focus experiment; not chosen by new test scores',
+        'default_model':frozen['default_model'],'default_selection':'Frozen from preceding neutral-focus experiment; not chosen by new test scores',
         'configs':configs,'splits':{name:{'rows':len(f),'fingerprint':fingerprint(f)} for name,f in
              [('train',train),('validation',validation),('test',test)]}}
     (output/'models').mkdir(parents=True,exist_ok=True)
@@ -123,9 +120,10 @@ def run_retrain_v2(orders,annotation_path,outputs_dir,output_dir):
     features = make_features('word_char')
     x_svm = features.fit_transform(combined['normalized_text'])
     xt_svm = features.transform(test['normalized_text'])
-    mlp_features = vectorizer()
-    x_mlp = mlp_features.fit_transform(combined['normalized_text'])
-    xt_mlp = mlp_features.transform(test['normalized_text'])
+    if include_neural:
+        mlp_features = vectorizer()
+        x_mlp = mlp_features.fit_transform(combined['normalized_text'])
+        xt_mlp = mlp_features.transform(test['normalized_text'])
     rows,predictions,reports,confusions,histories = [],[],[],[],[]
     for name in configs:
         print('V2 retraining:',name,flush=True)
@@ -170,34 +168,13 @@ def run_retrain_v2(orders,annotation_path,outputs_dir,output_dir):
              index=LABELS,columns=LABELS).reset_index(names='actual')
         confusions.append(confusion.assign(model=name))
     current = pd.DataFrame(rows)
-    # Read historical evaluation tables only after the new fits; do not select a model by test scores.
-    old = pd.read_csv(outputs/'neutral_review/test_comparison.csv')
-    historical=[]
-    for rule,name in [('baseline','svm_baseline'),('neutral_focused','svm_neutral_adjusted')]:
-        row=old.loc[old['rule'].eq(rule)].iloc[0].to_dict()
-        row.update(model=name,label_policy='rating_weak_only')
-        historical.append(row)
-    old_neural = pd.read_csv(outputs/'tuning/test_comparison.csv')
-    for model,name in [('mlp','mlp_tuned'),('textcnn','textcnn_tuned'),('gru','gru_tuned')]:
-        row=old_neural.loc[old_neural['model'].eq(model)&old_neural['variant'].eq('tuned')].iloc[0].to_dict()
-        row.update(model=name,label_policy='rating_weak_only')
-        historical.append(row)
-    old_manual = pd.read_csv(outputs/'manual_review_audit/fixed_test_comparison.csv')
-    for rule,name in [('baseline','svm_baseline'),('neutral_focused','svm_neutral_adjusted')]:
-        row=old_manual.loc[old_manual['rule'].eq(rule)&old_manual['version'].eq('after_manual')].iloc[0].to_dict()
-        row.update(model=name,label_policy='human_v1')
-        historical.append(row)
-    original_test = pd.read_csv(outputs/'neutral_review/test_predictions.csv').query("rule == 'baseline'")
-    if original_test['order_id'].tolist()!=test['order_id'].tolist() or original_test['sentiment_label'].tolist()!=test['sentiment_label'].tolist():
-        raise ValueError('历史测试记录或标签不同，不能比较')
-    comparison = pd.concat([pd.DataFrame(historical),current],ignore_index=True)
-    comparison.to_csv(output/'test_comparison.csv',index=False,encoding='utf-8-sig')
     current.to_csv(output/'v2_test_metrics.csv',index=False,encoding='utf-8-sig')
     pd.concat(predictions,ignore_index=True).to_csv(output/'test_predictions.csv',index=False,encoding='utf-8-sig')
     pd.concat(reports,ignore_index=True).to_csv(output/'class_metrics.csv',index=False,encoding='utf-8-sig')
     pd.concat(confusions,ignore_index=True).to_csv(output/'confusion.csv',index=False,encoding='utf-8-sig')
-    pd.concat(histories,ignore_index=True).to_csv(output/'training_history.csv',index=False,encoding='utf-8-sig')
+    if histories:
+        pd.concat(histories,ignore_index=True).to_csv(output/'training_history.csv',index=False,encoding='utf-8-sig')
     if hashlib.sha256(annotation_path.read_bytes()).hexdigest()!=manifest['annotation_sha256']:
         raise ValueError('训练期间标注文件变化，请重新建立实验')
     save_json(output/'completion.json',{'status':'complete','models':len(current),'label_schema':VERSION})
-    return comparison
+    return current

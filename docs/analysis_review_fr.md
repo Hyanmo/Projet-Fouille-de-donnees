@@ -43,3 +43,7 @@ Les prévisions partent d’une date historique de 2018 ; ce ne sont pas des pr�
 Le test de sentiment conserve des étiquettes faibles issues des notes. Les 22 annotations humaines de direction ne constituent pas une référence indépendante complète ; l’intensité n’a pas de modèle prédictif.
 
 Ce texte est une synthèse française de l’état actuel. L’évaluation historique détaillée, avec les correspondances au cours, reste dans `analysis_review.md`.
+
+
+### Mise à jour : analyse traditionnelle
+Les cahiers 01–06 couvrent la qualité et les jointures, les ventes, la segmentation RFM, le réachat, la livraison, la prévision, les anomalies et les scénarios. Le tableau de bord utilise uniquement le sentiment V2 : quelques étiquettes humaines corrigent l’entraînement, mais le test chronologique reste fondé sur les notes. Un test humain indépendant renforcerait cette évaluation. MCP fonctionne localement pour le diagnostic mensuel CrewAI ; la validation de la conversation complète avec Colab reste à faire.

@@ -61,17 +61,6 @@ def make_charts(results, folder):
 
 
 def make_model_charts(results, folder):
-    comparison = results.get('sentiment_model_comparison', pd.DataFrame())
-    if not comparison.empty:
-        fig, ax = plt.subplots(figsize=(9, 4))
-        x = range(len(comparison))
-        ax.bar(x, comparison['macro_f1'], label='Macro F1')
-        ax.set_xticks(list(x), comparison['model'], rotation=15)
-        ax.set_ylim(0, 1)
-        ax.set_title('Rating-derived sentiment: held-out test Macro F1')
-        fig.tight_layout()
-        fig.savefig(folder / 'sentiment_comparison.png', dpi=150)
-        plt.close(fig)
     metrics = results['ml_forecast_metrics'].query("split == 'test'").sort_values('wape')
     fig, ax = plt.subplots(figsize=(9, 4))
     ax.bar(metrics['model'], metrics['wape'] * 100)
@@ -136,10 +125,6 @@ def run(raw_dir, output_dir, model_start='2017-01', model_end='2018-07'):
         for group in ['category', 'customer_state']:
             results[f'period_comparison_{group}'] = compare_periods(
                 orders, a.start_time, a.end_time, b.start_time, b.end_time, group, items)
-    from .sentiment import analyze_sentiment
-    print('Training text classifiers: logistic regression and linear SVM...', flush=True)
-    sentiment_results, sentiment_status = analyze_sentiment(orders, artifact_dir=output / 'models')
-    results.update(sentiment_results)
     print('Backtesting daily sales: baselines, Random Forest, XGBoost...', flush=True)
     results.update(analyze_ml_forecast(orders, start=model_start, end=model_end, artifact_dir=output / 'models'))
     for name, frame in results.items():

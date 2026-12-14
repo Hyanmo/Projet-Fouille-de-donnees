@@ -88,8 +88,8 @@ def run(source, destination):
         scope='全局离线有效销售；队列识别使用截止日以前全部历史，其他业务表使用配置窗口',
         source_sha256=hashes,
         selected_forecast_model=config.selected_model, tables=tables,
-        sentiment_audit=dict(file='sentiment_model_comparison.csv', status='not_human_validated',
-            limitation='情感分类使用评分弱标签和时间留出测试，不是独立人工标注金标准。'))
+        sentiment_audit=dict(status='separate_v2_evaluation',
+            limitation='文本极性 V2 单独评估；时间留出的测试集仍使用评分弱标签，不是独立人工金标准。'))
     cohort = results['cohort_retention']
     eligible = cohort.loc[cohort.horizon_days.eq(90) & cohort.fully_observed]
     n, repeats = int(eligible.eligible_customers.sum()), int(eligible.repeat_customers.sum())

@@ -441,5 +441,9 @@
   "预测：正面": "Prédiction : positif",
   "预测：中性": "Prédiction : neutre",
   "预测：负面": "Prédiction : négatif",
-  "无法读取本地情感模型，请先执行 make setup-data 和 make data。": "Impossible de charger le modèle local. Exécutez d’abord make setup-data et make data."
+  "无法读取本地情感模型，请先执行 make setup-data 和 make data。": "Impossible de charger le modèle local. Exécutez d’abord make setup-data et make data.",
+  "V2 用少量人工方向修正训练标签；其余训练数据与按日期留出的测试集仍使用评分弱标签，不是人工情感金标准。": "V2 corrige quelques étiquettes d’entraînement à la main. Le reste de l’entraînement et le test chronologique utilisent des notes comme étiquettes faibles.",
+  "未找到已完成的 V2 模型。请按传统分析说明准备本地 V2 标注并重训；不回退到旧模型。": "Aucun modèle V2 terminé. Préparez les annotations locales et réentraînez V2 selon la documentation. Aucun retour à l’ancien modèle.",
+  "无法读取本地 V2 模型，请核对重训输出。": "Impossible de lire le modèle V2 local. Vérifiez le résultat du réentraînement.",
+  "当前看板环境缺少情感推理依赖；请在同一环境运行 make setup-data。": "Les dépendances du modèle manquent dans cet environnement. Exécutez make setup-data dans le même environnement."
 }
