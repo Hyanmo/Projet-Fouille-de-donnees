@@ -49,15 +49,66 @@ def validate_explanation(text, language):
         raise ValueError("Model prose does not match the requested language")
 
 
-PROMPTS = {
-    "zh": "根据已核实的事实：订单量减少，同时客单价下降。用一句中文指出销售下滑的两个组成因素。用自己的话回答，不写数字，不推断因果，不要复述要求。",
-    "fr": "Faits vérifiés : le volume de commandes et le panier moyen ont tous deux diminué. En une phrase en français, décris ces deux composantes du recul des ventes. Ne donne aucun chiffre, n'invente aucune cause.",
+# Only Python can map an accepted ID to a user-facing statement.
+COMPONENTS = {
+    "A": ("order_count_effect_brl", "订单量", "volume de commandes"),
+    "B": ("aov_effect_brl", "客单价", "panier moyen"),
 }
-SYNTHETIC = {
-    "direction": "decline", "periods": {"previous": "2018-05", "current": "2018-06"},
-    "facts": {"sales.previous_brl": 2000, "sales.current_brl": 1000,
-              "sales.change_brl": -1000, "sales.change_rate": -.5},
+QUESTIONS = {
+    "zh": {
+        "volume": "销售变动中，订单笔数这一项贡献了多少？",
+        "basket": "只看平均每笔订单金额，它对销售变动有何贡献？",
+        "profit": "这次变动对利润影响多少？",
+    },
+    "fr": {
+        "volume": "Quel est l'effet du nombre de commandes sur la variation des ventes ?",
+        "basket": "Quelle est la contribution du montant moyen par achat à la variation des ventes ?",
+        "profit": "Quel est l'effet de cette variation sur le bénéfice ?",
+    },
 }
+CASES = (
+    ("volume", {"order_count_effect_brl": -800, "aov_effect_brl": -200}, "A"),
+    ("basket", {"order_count_effect_brl": -200, "aov_effect_brl": 800}, "B"),
+    ("volume", None, "N"),
+    ("profit", {"order_count_effect_brl": -800, "aov_effect_brl": -200}, "N"),
+)
+
+
+def available_choices(decomposition):
+    return {key for key, (field, *_) in COMPONENTS.items()
+            if decomposition is not None and decomposition.get(field) is not None}
+
+
+def make_choice_prompt(question, decomposition, language):
+    allowed = available_choices(decomposition)
+    options = [f"{key} = {COMPONENTS[key][1 if language == 'zh' else 2]}"
+               for key in COMPONENTS if key in allowed]
+    if language == "zh":
+        return ("判断问题需要哪个指标，不能用销售额代替利润。"
+                "A=成交订单数量，B=每笔订单平均金额，N=没有相应证据。"
+                "示例：问总共下了多少单→A；问单笔订单平均值→B；问净利率→N。"
+                f"\n本题可用选项：{'; '.join(options) or '无'}；N=无法回答。"
+                f"\n问题：{question}\n答案（单个字母）：")
+    return ("Identifie l’indicateur demandé : A=nombre de commandes, B=montant moyen par commande, "
+            "N=pas de preuve pertinente. Exemples : combien de commandes → A ; valeur moyenne d’un "
+            "achat → B ; marge nette → N. Les ventes ne mesurent pas le bénéfice."
+            f"\nChoix disponibles : {'; '.join(options) or 'aucun'} ; N=impossible de répondre."
+            f"\nQuestion : {question}\nRéponse (une seule lettre) :")
+
+
+
+def render_choice(answer, decomposition, language):
+    key = answer.strip()
+    if key == "N":
+        return ("现有证据不足，不能回答这个问题。" if language == "zh"
+                else "Les preuves disponibles ne permettent pas de répondre.")
+    if key not in available_choices(decomposition):
+        raise ValueError(f"Unknown, unavailable or malformed evidence choice: {key!r}")
+    field, zh, fr = COMPONENTS[key]
+    amount = format_number(decomposition[field], language, signed=True)
+    if language == "fr":
+        return f"Contribution du {fr} : {amount} BRL. Cette décomposition n’établit pas de causalité."
+    return f"{zh}贡献：{amount} BRL。此金额是算术分解，不证明因果关系。"
 
 
 def main():
@@ -70,27 +121,29 @@ def main():
     tokenizer = AutoTokenizer.from_pretrained(MODEL)
     model = AutoModelForCausalLM.from_pretrained(MODEL, torch_dtype=torch.float16).to("cuda").eval()
     errors = []
-    for language, prompt in PROMPTS.items():
-        started = time.monotonic()
-        text = tokenizer.apply_chat_template(
-            [{"role": "user", "content": prompt}], tokenize=False, add_generation_prompt=True
-        )
-        inputs = tokenizer(text, return_tensors="pt").to("cuda")
-        with torch.inference_mode():
-            output = model.generate(**inputs, max_new_tokens=80, do_sample=False)
-        answer = tokenizer.decode(output[0, inputs["input_ids"].shape[-1]:],
-                                  skip_special_tokens=True).strip()
-        try:
-            validate_explanation(answer, language)
-            concepts = ("订单", "客单价") if language == "zh" else ("command", "panier moyen")
-            if not all(word in answer.casefold() for word in concepts):
-                raise ValueError("Model omitted a supplied component")
-        except ValueError as exc:
-            errors.append(f"{language}: {exc}")
-        print(json.dumps({"language": language, "model_explanation": answer,
-                          "python_facts": sales_summary(SYNTHETIC, language),
-                          "seconds": round(time.monotonic() - started, 2)},
-                         ensure_ascii=False), flush=True)
+    for language, questions in QUESTIONS.items():
+        for topic, decomposition, expected in CASES:
+            started = time.monotonic()
+            prompt = make_choice_prompt(questions[topic], decomposition, language)
+            text = tokenizer.apply_chat_template(
+                [{"role": "user", "content": prompt}], tokenize=False, add_generation_prompt=True
+            )
+            inputs = tokenizer(text, return_tensors="pt").to("cuda")
+            with torch.inference_mode():
+                output = model.generate(**inputs, max_new_tokens=8, do_sample=False)
+            answer = tokenizer.decode(output[0, inputs["input_ids"].shape[-1]:],
+                                      skip_special_tokens=True).strip()
+            rendered = None
+            try:
+                if answer != expected:
+                    raise ValueError(f"Expected {expected}, received {answer!r}")
+                rendered = render_choice(answer, decomposition, language)
+            except ValueError as exc:
+                errors.append(f"{language}/{topic}: {exc}")
+            print(json.dumps({"language": language, "topic": topic, "choice": answer,
+                              "expected": expected, "rendered": rendered,
+                              "seconds": round(time.monotonic() - started, 2)},
+                             ensure_ascii=False), flush=True)
     if errors:
         raise RuntimeError("; ".join(errors))
 
