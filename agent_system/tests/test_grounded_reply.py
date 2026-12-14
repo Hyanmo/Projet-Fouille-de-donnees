@@ -30,3 +30,34 @@ class ChoiceTests(unittest.TestCase):
             render_choice("A", None, "zh")
         self.assertIn("证据不足", render_choice("N", None, "zh"))
         self.assertIn("ne permettent pas", render_choice("N", self.parts, "fr"))
+
+    def test_guard_does_not_call_model_for_unusable_evidence(self):
+        from agent_system.grounded_reply import answer_component
+
+        def forbidden(prompt):
+            self.fail("Model was called without relevant evidence")
+
+        for lang in ("zh", "fr"):
+            for evidence, matches, reason in (
+                (None, True, "missing_evidence"),
+                ({"order_count_effect_brl": float("nan"), "aov_effect_brl": True},
+                 True, "missing_evidence"),
+                (self.parts, False, "scope_mismatch"),
+            ):
+                with self.subTest(lang=lang, reason=reason):
+                    result = answer_component("test", evidence, lang, forbidden, scope_matches=matches)
+                    self.assertEqual((result["source"], result["reason"], result["model_calls"]),
+                                     ("guard", reason, 0))
+
+    def test_model_choice_and_guard_have_distinct_attribution(self):
+        from agent_system.grounded_reply import answer_component
+
+        for choice, source, calls in (("A", "model", 1), ("N", "model", 1),
+                                       ("A+B", "guard", 1), (None, "guard", 1)):
+            with self.subTest(choice=choice):
+                result = answer_component("test", self.parts, "zh", lambda prompt: choice,
+                                          scope_matches=True)
+                self.assertEqual((result["source"], result["model_calls"]), (source, calls))
+        result = answer_component("test", {"aov_effect_brl": 0}, "fr", lambda prompt: "B",
+                                  scope_matches=True)
+        self.assertIn("+0,00 BRL", result["rendered"])

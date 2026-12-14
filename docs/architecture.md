@@ -20,8 +20,8 @@ Streamlit → CrewAI (superviseur + spécialistes) → client MCP → serveur MC
 当前：规则主管与统计看板可运行；月度 CrewAI 命令行已接通真实 MCP，由应用先读取一份一致的快照，再向各角色分发只读证据；自由对话和 GPU 端到端验收尚未完成。
 État : tableau de bord et superviseur à règles exécutables ; le diagnostic mensuel CrewAI en ligne de commande lit un instantané cohérent via MCP puis distribue les preuves en lecture seule. La conversation libre et la validation GPU de bout en bout restent à livrer.
 
-独立 Colab GPU 测试只发送合成场景。模型从可用证据代号中选一项或拒答，程序负责中法术语、金额和非因果限制。测试要求模型选对，不把自动补救算作通过。这不是 CrewAI 或看板 GPU 端到端验收。
-Le test Colab indépendant utilise uniquement des scénarios synthétiques. Le modèle sélectionne un identifiant de preuve ou s’abstient ; Python affiche les termes, les montants et la limite de causalité dans les deux langues. Un mauvais choix ne compte pas comme un succès. Ce test ne valide ni CrewAI ni Streamlit de bout en bout.
+独立 Colab GPU 测试只发送合成场景。模型从可用证据代号中选一项或拒答，程序负责中法术语、金额和非因果限制。缺失证据或范围不符时程序直接拒答，不调用模型。测试单独记录模型通过率，程序拒答不算作模型通过。这不是 CrewAI 或看板 GPU 端到端验收。
+Le test Colab indépendant utilise uniquement des scénarios synthétiques. Le modèle sélectionne un identifiant de preuve ou s’abstient ; Python affiche les termes, les montants et la limite de causalité dans les deux langues. En cas de preuves manquantes ou de périmètre incompatible, le programme s’abstient sans appeler le modèle. Ces refus sont comptés séparément des réponses du modèle. Ce test ne valide ni CrewAI ni Streamlit de bout en bout.
 
 ```bash
 colab run --gpu T4 --timeout 180 agent_system/grounded_reply.py

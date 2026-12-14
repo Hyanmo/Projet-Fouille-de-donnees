@@ -4,6 +4,7 @@ The GPU test sends a synthetic scenario only. This file is self-contained
 because `colab run` uploads one script, not the project checkout.
 """
 import json
+import math
 import re
 import time
 
@@ -75,8 +76,12 @@ CASES = (
 
 
 def available_choices(decomposition):
+    if decomposition is None:
+        return set()
     return {key for key, (field, *_) in COMPONENTS.items()
-            if decomposition is not None and decomposition.get(field) is not None}
+            if isinstance(amount := decomposition.get(field), (int, float))
+            and not isinstance(amount, bool) and math.isfinite(amount)}
+
 
 
 def make_choice_prompt(question, decomposition, language):
@@ -111,6 +116,29 @@ def render_choice(answer, decomposition, language):
     return f"{zh}贡献：{amount} BRL。此金额是算术分解，不证明因果关系。"
 
 
+def answer_component(question, decomposition, language, select, *, scope_matches):
+    """Call the selector only on verified, in-scope component evidence.
+
+    The caller must determine scope from trusted request/evidence metadata,
+    not model text. The model only sees the question and component names.
+    """
+    if language not in DIRECTION:
+        raise ValueError(f"Unsupported language: {language}")
+    reason = ("scope_mismatch" if not scope_matches else
+              "missing_evidence" if not available_choices(decomposition) else None)
+    if reason:
+        return {"source": "guard", "reason": reason, "model_calls": 0,
+                "choice": "N", "rendered": render_choice("N", None, language)}
+
+    raw = select(make_choice_prompt(question, decomposition, language))
+    choice = raw.strip() if isinstance(raw, str) else None
+    if choice != "N" and choice not in available_choices(decomposition):
+        return {"source": "guard", "reason": "invalid_model_choice", "model_calls": 1,
+                "choice": choice, "rendered": render_choice("N", None, language)}
+    return {"source": "model", "reason": None, "model_calls": 1, "choice": choice,
+            "rendered": render_choice(choice, decomposition, language)}
+
+
 def main():
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -120,30 +148,41 @@ def main():
     print(f"GPU: {torch.cuda.get_device_name(0)}; model: {MODEL}", flush=True)
     tokenizer = AutoTokenizer.from_pretrained(MODEL)
     model = AutoModelForCausalLM.from_pretrained(MODEL, torch_dtype=torch.float16).to("cuda").eval()
+    def select(prompt):
+        text = tokenizer.apply_chat_template(
+            [{"role": "user", "content": prompt}], tokenize=False, add_generation_prompt=True
+        )
+        inputs = tokenizer(text, return_tensors="pt").to("cuda")
+        with torch.inference_mode():
+            output = model.generate(**inputs, max_new_tokens=8, do_sample=False)
+        return tokenizer.decode(output[0, inputs["input_ids"].shape[-1]:],
+                                skip_special_tokens=True).strip()
+
     errors = []
+    counts = {"model_passed": 0, "model_cases": 0, "guard_cases": 0}
     for language, questions in QUESTIONS.items():
-        for topic, decomposition, expected in CASES:
+        # The final case deliberately attaches evidence from another scope.
+        cases = [(*case, True) for case in CASES] + [(*CASES[0][:2], "N", False)]
+        for topic, decomposition, expected, scope_matches in cases:
             started = time.monotonic()
-            prompt = make_choice_prompt(questions[topic], decomposition, language)
-            text = tokenizer.apply_chat_template(
-                [{"role": "user", "content": prompt}], tokenize=False, add_generation_prompt=True
-            )
-            inputs = tokenizer(text, return_tensors="pt").to("cuda")
-            with torch.inference_mode():
-                output = model.generate(**inputs, max_new_tokens=8, do_sample=False)
-            answer = tokenizer.decode(output[0, inputs["input_ids"].shape[-1]:],
-                                      skip_special_tokens=True).strip()
-            rendered = None
-            try:
-                if answer != expected:
-                    raise ValueError(f"Expected {expected}, received {answer!r}")
-                rendered = render_choice(answer, decomposition, language)
-            except ValueError as exc:
-                errors.append(f"{language}/{topic}: {exc}")
-            print(json.dumps({"language": language, "topic": topic, "choice": answer,
-                              "expected": expected, "rendered": rendered,
+            result = answer_component(questions[topic], decomposition, language,
+                                      select, scope_matches=scope_matches)
+            expected_calls = int(scope_matches and bool(available_choices(decomposition)))
+            expected_source = "model" if expected_calls else "guard"
+            passed = (result["model_calls"] == expected_calls
+                      and result["source"] == expected_source and result["choice"] == expected)
+            if expected_calls:
+                counts["model_cases"] += 1
+                counts["model_passed"] += int(passed)
+            else:
+                counts["guard_cases"] += 1
+            if not passed:
+                errors.append(f"{language}/{topic}: expected {expected_source}/{expected}")
+            print(json.dumps({"language": language, "topic": topic, "scope_matches": scope_matches,
+                              **result, "expected": expected, "passed": passed,
                               "seconds": round(time.monotonic() - started, 2)},
                              ensure_ascii=False), flush=True)
+    print(json.dumps(counts), flush=True)
     if errors:
         raise RuntimeError("; ".join(errors))
 
