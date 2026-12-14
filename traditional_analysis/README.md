@@ -10,12 +10,16 @@
 
 | Notebook | 探查与分析 |
 |---|---|
-| [01](01_data_preparation.ipynb) | 原始样本、候选键、重复连接反例、日期边界与缺失、口径决策及金额守恒 |
+| [01](01_data_preparation.ipynb) | 官方背景与表关系、字段释义、本地键与关联验证、连接反例、日期及缺失、清洗规则与金额守恒 |
 | [02](02_business_analysis.ipynb) | 销售、产品与地区、RFM、复购、配送与满意度 |
 | [03](03_sales_forecast_anomalies.ipynb) | 异常筛查、月度基线与逐月回测 |
 | [04](04_daily_forecast_models.ipynb) | 日级基线、随机森林和 XGBoost，验证期选模、固定测试对照 |
 | [05](05_sentiment_v2.ipynb) | 仅情感 V2：人工覆盖、固定时间测试、中性类别取舍、葡语推理 |
 | [06](06_statistical_evidence.ipynb) | 完整随访队列、分组异常、满意度分母与预测区间 |
+
+## Notebook 执行结果
+
+2026-12-14 已在项目 Python 环境中从头执行 01—06，共 48 个代码单元全部通过，表格与图形输出保存在各 `.ipynb` 中，可直接在 GitHub 查看。01—03 读取本地原始 CSV 计算；04—06 读取已有预测、情感 V2 与统计补充实验产物，其中 05 同时加载模型验证推理。本次执行未重新训练这些模型。根目录的课程说明 Notebook 仅有 Markdown，无代码单元。
 
 ## 情感 V2
 
