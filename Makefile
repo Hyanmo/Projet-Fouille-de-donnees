@@ -32,6 +32,7 @@ test:
 	"$(APP_PYTHON)" -m unittest discover -s dashboard/tests
 
 test-data:
+	PYTHONPATH=traditional_analysis "$(APP_PYTHON)" -m unittest discover -s traditional_analysis/tests -p test_basket.py
 	PYTHONPATH=traditional_analysis "$(APP_PYTHON)" -m unittest discover -s traditional_analysis/tests -p test_analysis.py
 	PYTHONPATH=traditional_analysis "$(APP_PYTHON)" -m unittest discover -s traditional_analysis/tests -p test_business_metrics.py
 	PYTHONPATH=traditional_analysis "$(APP_PYTHON)" -m unittest discover -s traditional_analysis/tests -p test_models.py

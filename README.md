@@ -14,7 +14,7 @@
 data mining/
 ├── Projet - Fouille de données.ipynb  # 原始课程要求
 ├── traditional_analysis/             # 传统Python分析
-│   ├── 01–06 连续编号的分析与实验 Notebook         # 数据、模型实验与统计补强
+│   ├── 01–07 连续编号的分析与实验 Notebook         # 数据、模型实验与统计补强
 │   ├── olist_analysis/               # 清洗、统计与模型函数
 │   │   └── business_metrics.py       # 共享指标计算，无UI或Agent依赖
 │   ├── data/                        # 原始数据与来源

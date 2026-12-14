@@ -46,4 +46,4 @@ Ce texte est une synthèse française de l’état actuel. L’évaluation histo
 
 
 ### Mise à jour : analyse traditionnelle
-Les cahiers 01–06 couvrent la qualité et les jointures, les ventes, la segmentation RFM, le réachat, la livraison, la prévision, les anomalies et les scénarios. Le tableau de bord utilise uniquement le sentiment V2 : quelques étiquettes humaines corrigent l’entraînement, mais le test chronologique reste fondé sur les notes. Un test humain indépendant renforcerait cette évaluation. MCP fonctionne localement pour le diagnostic mensuel CrewAI ; la validation de la conversation complète avec Colab reste à faire.
+Les cahiers 01–07 couvrent la qualité et les jointures, les ventes, la segmentation RFM, le réachat, la livraison, la prévision, les anomalies et les scénarios. Le tableau de bord utilise uniquement le sentiment V2 : quelques étiquettes humaines corrigent l’entraînement, mais le test chronologique reste fondé sur les notes. Un test humain indépendant renforcerait cette évaluation. MCP fonctionne localement pour le diagnostic mensuel CrewAI ; la validation de la conversation complète avec Colab reste à faire.

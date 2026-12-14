@@ -16,6 +16,7 @@
 | [04](04_daily_forecast_models.ipynb) | 日级基线、随机森林和 XGBoost，验证期选模、固定测试对照 |
 | [05](05_sentiment_v2.ipynb) | 仅情感 V2：人工覆盖、固定时间测试、中性类别取舍、葡语推理 |
 | [06](06_statistical_evidence.ipynb) | 完整随访队列、分组异常、满意度分母与预测区间 |
+| [07](07_basket_association.ipynb) | Apriori 购物篮：SKU/品类粒度、支持度阈值与时间留出复核 |
 
 ## Notebook 执行结果
 
