@@ -95,7 +95,7 @@ def build_evidence(orders, items, request):
     for dimension, result in dimensions.items():
         facts[f'breakdown.{dimension}'] = result
     facts = clean_json(facts)
-    return {'schema_version': '1.0', 'request': asdict(request),
+    return {'schema_version': '1.0', 'request': clean_json(asdict(request)),
         'question': '为什么这个月销售下降？', 'direction': direction,
         'periods': {'current': request.month, 'previous': str(previous_month),
             'current_days': days_current, 'previous_days': days_previous,
@@ -163,7 +163,14 @@ def run_reference(outputs, request):
     started=time.perf_counter()
     trace=[]
     stamp=time.perf_counter()
+    names = ('orders_prepared.csv', 'items_prepared.csv')
+    def fingerprints():
+        return [{'file': name, 'sha256': hashlib.sha256((Path(outputs)/name).read_bytes()).hexdigest()}
+                for name in names]
+    sources = fingerprints()
     orders,items=load_dashboard_data(outputs)
+    if sources != fingerprints():
+        raise ValueError('读取期间月度分析来源文件发生变化，请重试')
     trace.append({'step':'load_dashboard_data','status':'passed','seconds':time.perf_counter()-stamp})
     stamp=time.perf_counter()
     evidence=build_evidence(orders,items,request)
@@ -171,7 +178,7 @@ def run_reference(outputs, request):
     stamp=time.perf_counter()
     evidence['validation']=validate_evidence(evidence)
     trace.append({'step':'validate_evidence','status':'passed','seconds':time.perf_counter()-stamp})
-    evidence['sources']=[{'file':name,'sha256':hashlib.sha256((Path(outputs)/name).read_bytes()).hexdigest()} for name in ['orders_prepared.csv','items_prepared.csv']]
+    evidence['sources']=sources
     return {'mode':'reference_no_llm','llm_calls':0,'trace':trace,'evidence':evidence,
             'report':render_reference_report(evidence),
             'elapsed_seconds':time.perf_counter()-started}

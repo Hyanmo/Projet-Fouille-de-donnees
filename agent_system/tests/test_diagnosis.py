@@ -18,6 +18,14 @@ def fixture():
     return orders,items
 
 
+def write_diagnosis_fixture(path):
+    orders, items = fixture()
+    orders.assign(order_status='delivered', merchandise_value=0., freight_value=0.,
+                  payment_value=0., delivery_days=3.).to_csv(path/'orders_prepared.csv', index=False)
+    items.assign(product_id='p', seller_id='s', freight_value=0.).to_csv(
+        path/'items_prepared.csv', index=False)
+
+
 class DiagnosisTests(unittest.TestCase):
     def test_exact_decomposition_and_group_conservation(self):
         e=build_evidence(*fixture(),DiagnosisRequest('2018-06'))

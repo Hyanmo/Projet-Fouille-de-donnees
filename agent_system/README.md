@@ -1,6 +1,6 @@
 # 六角色证据分析与月度销售诊断
 
-当前提供主管按问题分派、固定顺序对照和月度局部诊断三条路径。主管可按问题规则选择子Agent、安排依赖，并按返回证据追加有限背景补查。默认流程不使用大模型；本地 MCP 已可独立验证，尚未接入 CrewAI 与自由对话。
+当前提供主管按问题分派、固定顺序对照和月度局部诊断三条路径。主管可按问题规则选择子Agent、安排依赖，并按返回证据追加有限背景补查。默认流程不使用大模型；本地 MCP 已接入月度 CrewAI 命令行；自由对话和真实模型端到端验收尚未完成。
 
 命令均从项目根目录执行。传统分析输入位于 `traditional_analysis/outputs`；本目录负责工作流、模型配置和运行产物。
 
@@ -104,7 +104,7 @@ agent_system/.venv/bin/python -m agent_system.cli --month 2018-06 --state SP --c
 | 建议整理 | 商业策略师 | 前三个分析师输出与证据 | 带依据、假设和验证方向的建议 |
 | 最终审阅 | 主管 | 所有任务输出与完整事实 | `FinalReport`结构化解释 |
 
-采用 `Process.sequential`，通过显式 `Task.context` 传递依赖。六个角色使用相同显式模型，不启用自主委派。只读工具 `get_bound_evidence` 返回已绑定请求的聚合结果，没有任意路径、SQL或代码执行参数。
+采用 `Process.sequential`，通过显式 `Task.context` 传递依赖。六个角色使用相同显式模型，不启用自主委派。月度入口首先通过真实的本地 MCP 标准输入输出连接取得同一份经核验的月度快照。六个角色再通过 `get_bound_evidence` 读取按角色切分的只读证据；模型不能改月份、筛选条件、角色、数据路径或工具权限。`run.json` 分别记录真正的 MCP 调用 `mcp_trace` 与 CrewAI 角色取数 `tool_trace`。
 
 每个角色最多4轮，执行时间上限90秒，错误重试1次；最终guardrail最多修正1次。网络模型单次请求timeout60秒。这些是框架/请求限制，不能保证所有底层异常都在精确墙钟时间内结束。
 
@@ -137,7 +137,7 @@ agent_system/.venv/bin/python -m unittest discover -s agent_system/tests -p test
 agent_system/.venv/bin/python -m unittest discover -s agent_system/tests -p test_supervised_workflow.py -v
 ```
 
-`test_crew.py`仅构造真实CrewAI对象和直接运行只读工具，不调用模型；测试中的LLM对象一旦被调用就抛错。模型接入后还需验证真实工具选择、解释质量、错误恢复、耗时和调用用量，不能用构造测试代替端到端模型验证。
+`test_crew.py` 检查真实 CrewAI 构建和角色权限，并用本地脚本代替模型，执行真实的七项任务及 MCP 取证。此测试不发出模型请求；真实模型的解释质量、耗时及中法双语仍需在 Colab 验证。
 
 `test_analysis_workflow.py`运行真实规则后端，检查顺序、权限、分母、来源变更、表篡改、引用、建议字段、失败保存及禁止网络连接；同时验证证据变化会改变建议，不用固定报告假装执行角色。
 

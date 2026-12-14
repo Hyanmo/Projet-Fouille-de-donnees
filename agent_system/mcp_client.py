@@ -13,6 +13,8 @@ from mcp.client.stdio import stdio_client
 
 from .analysis_tools import PERMISSIONS
 from .paths import ANALYSIS_OUTPUTS
+from .diagnosis import DiagnosisRequest, validate_evidence
+from .mcp_server import MCP_TOOLS
 
 PROJECT = Path(__file__).resolve().parents[1]
 
@@ -68,10 +70,34 @@ async def open_evidence_mcp(role: str, outputs: Path = ANALYSIS_OUTPUTS):
         async with ClientSession(read, write, read_timeout_seconds=timedelta(seconds=30)) as session:
             initialized = await session.initialize()
             response = await session.list_tools()
-            permitted = PERMISSIONS[role] - {"upstream", "audit"}
+            permitted = MCP_TOOLS[role]
             if response.nextCursor or {tool.name for tool in response.tools} != permitted:
                 raise EvidenceMCPError(f"Unexpected tool list for {role}")
             yield EvidenceMCP(session, role, response.tools, initialized.protocolVersion)
+
+
+async def monthly_evidence(request: DiagnosisRequest, outputs: Path = ANALYSIS_OUTPUTS):
+    """Fetch one coherent snapshot before any model task. Never fall back silently."""
+    params = {"month": request.month, "states": list(request.states),
+              "categories": list(request.categories)}
+    try:
+        async with open_evidence_mcp("supervisor", outputs) as client:
+            response = await client.call("monthly_diagnosis", **params)
+            metadata = {"protocol": client.protocol, "calls": list(client.trace)}
+    except Exception as exc:
+        # stdio's task group can wrap the original protocol error in an ExceptionGroup.
+        while isinstance(exc, BaseExceptionGroup) and len(exc.exceptions) == 1:
+            exc = exc.exceptions[0]
+        raise EvidenceMCPError(f"月度诊断 MCP 未取得证据：{exc}") from exc
+    try:
+        evidence = response["evidence"]
+        if (response["fact_id"] != "diagnosis.monthly" or evidence["request"] != params
+                or evidence["periods"]["current"] != request.month
+                or evidence["validation"] != validate_evidence(evidence)):
+            raise ValueError("返回的范围或校验结果不匹配")
+    except (KeyError, TypeError, ValueError) as exc:
+        raise EvidenceMCPError(f"月度诊断 MCP 证据校验失败：{exc}") from exc
+    return evidence, metadata
 
 
 async def _demo(args):

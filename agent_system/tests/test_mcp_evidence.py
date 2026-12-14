@@ -4,8 +4,10 @@ import tempfile
 import unittest
 
 from test_analysis_workflow import write_fixture
+from test_diagnosis import write_diagnosis_fixture
+from agent_system.diagnosis import DiagnosisRequest, run_reference
 from agent_system.analysis_tools import AnalysisTools
-from agent_system.mcp_client import EvidenceMCPError, open_evidence_mcp
+from agent_system.mcp_client import EvidenceMCPError, monthly_evidence, open_evidence_mcp
 
 
 class EvidenceMCPTests(unittest.IsolatedAsyncioTestCase):
@@ -56,3 +58,24 @@ class EvidenceMCPTests(unittest.IsolatedAsyncioTestCase):
         async with open_evidence_mcp("satisfaction", self.outputs) as client:
             self.assertEqual(set(client.tools), {"scope", "satisfaction"})
             self.assertEqual((await client.call("satisfaction"))["fact_id"], "satisfaction.overall")
+
+
+    async def test_monthly_diagnosis_preserves_scope_and_direct_reference(self):
+        write_diagnosis_fixture(self.outputs)
+        request = DiagnosisRequest("2018-06", categories=("X",))
+        evidence, trace = await monthly_evidence(request, self.outputs)
+        self.assertEqual(evidence, run_reference(self.outputs, request)["evidence"])
+        self.assertEqual(evidence["facts"]["sales.change_brl"], 40.)
+        self.assertEqual(trace["calls"][0]["tool"], "monthly_diagnosis")
+        self.assertEqual(trace["calls"][0]["transport"], "mcp/stdio")
+        self.assertEqual(trace["calls"][0]["evidence_ref"], "diagnosis.monthly")
+        self.assertTrue(trace["protocol"])
+        async with open_evidence_mcp("sales", self.outputs) as client:
+            result = await client._session.call_tool("monthly_diagnosis", {"month": "2018-06"})
+            self.assertTrue(result.isError)
+
+    async def test_monthly_diagnosis_rejects_bad_filter_closed(self):
+        write_diagnosis_fixture(self.outputs)
+        request = DiagnosisRequest("2018-06", states=("XX",))
+        with self.assertRaisesRegex(EvidenceMCPError, "未知州"):
+            await monthly_evidence(request, self.outputs)

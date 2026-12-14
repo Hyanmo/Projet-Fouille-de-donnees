@@ -48,7 +48,6 @@ def main():
     if args.mode=='rules':
         parser.error('rules用于--workflow analysis；月度诊断使用reference或crew')
     request=DiagnosisRequest(args.month,tuple(args.state),tuple(args.category))
-    result=run_reference(ANALYSIS_OUTPUTS,request)
     if args.mode=='crew':
         # Opt-out of optional runtime telemetry for this local project.
         os.environ.setdefault('OTEL_SDK_DISABLED','true')
@@ -56,10 +55,12 @@ def main():
         try:
             from dotenv import load_dotenv
             load_dotenv(AGENT_ROOT/'.env',override=False)
-            from .crew import run_crew
-            result=run_crew(result['evidence'])
-        except (ImportError,RuntimeError) as exc:
-            parser.exit(2,f'CrewAI未执行：{exc}\n请先按agent_system/README.md配置独立运行环境和模型。\n')
+            from .crew import run_monthly_crew
+            result=run_monthly_crew(request,ANALYSIS_OUTPUTS)
+        except (ImportError,RuntimeError,ValueError) as exc:
+            parser.exit(2,f'CrewAI流程未完成：{exc}\n请核对模型与数据配置；可用 --mode reference 单独运行确定性统计。\n')
+    else:
+        result=run_reference(ANALYSIS_OUTPUTS,request)
     target=save_run(result,RUN_OUTPUTS)
     print(result['report'])
     print(f'\n保存至：{target}')

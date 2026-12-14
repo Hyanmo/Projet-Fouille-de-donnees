@@ -8,9 +8,12 @@ from mcp.types import ToolAnnotations
 
 from .analysis_tools import AnalysisTools, PERMISSIONS
 from .paths import ANALYSIS_OUTPUTS
+from .diagnosis import DiagnosisRequest, run_reference
 
 # Upstream context and the final audit belong to the orchestrator, not MCP.
 ROLES = tuple(PERMISSIONS)
+MCP_TOOLS = {role: names - {"upstream", "audit"} for role, names in PERMISSIONS.items()}
+MCP_TOOLS["supervisor"].add("monthly_diagnosis")
 READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False,
                             idempotentHint=True, openWorldHint=False)
 
@@ -34,6 +37,14 @@ def build_server(role: str, outputs: Path = ANALYSIS_OUTPUTS) -> FastMCP:
     def scope() -> dict[str, Any]:
         """Read the verified observation window and currency of the historical dataset."""
         return snapshot_for_role().call("scope")
+
+    if role == "supervisor":
+        @server.tool(annotations=READ_ONLY, structured_output=True)
+        def monthly_diagnosis(month: str, states: list[str] | None = None,
+                              categories: list[str] | None = None) -> dict[str, Any]:
+            """Compute aggregate facts for adjacent months within the exact requested filters."""
+            request = DiagnosisRequest(month, tuple(states or ()), tuple(categories or ()))
+            return {"fact_id": "diagnosis.monthly", "evidence": run_reference(outputs, request)["evidence"]}
 
     if role == "data":
         @server.tool(annotations=READ_ONLY, structured_output=True)

@@ -17,8 +17,8 @@ Streamlit → CrewAI (superviseur + spécialistes) → client MCP → serveur MC
          ← réponse sourcée, graphique et trace ← modèle sur Colab GPU (interprétation)
 ```
 
-当前：规则主管与统计看板可运行；独立 MCP 已接通，自由对话与 CrewAI 全链路 GPU 验收尚未完成。
-État : tableau de bord et superviseur à règles exécutables ; MCP fonctionne en ligne de commande ; la conversation libre et la validation GPU de bout en bout dans CrewAI restent à livrer.
+当前：规则主管与统计看板可运行；月度 CrewAI 命令行已接通真实 MCP，由应用先读取一份一致的快照，再向各角色分发只读证据；自由对话和 GPU 端到端验收尚未完成。
+État : tableau de bord et superviseur à règles exécutables ; le diagnostic mensuel CrewAI en ligne de commande lit un instantané cohérent via MCP puis distribue les preuves en lecture seule. La conversation libre et la validation GPU de bout en bout restent à livrer.
 
 本机 CLI 的独立 GPU 测试使用合成题，无 Olist 数据或凭据。测试成功不代表整套系统完成。
 Le test GPU CLI utilise des questions synthétiques, sans données Olist ni secrets ; il ne valide pas l’application complète.

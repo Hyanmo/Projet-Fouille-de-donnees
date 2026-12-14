@@ -1,4 +1,5 @@
 """Real CrewAI sequential workflow. Imported only when the agent runtime is used."""
+import asyncio
 import json
 import os
 import re
@@ -14,6 +15,8 @@ from crewai import Agent, Crew, LLM, Process, Task
 from crewai.tools import BaseTool
 from .diagnosis import render_reference_report, validate_evidence
 from .roles import ROLES
+from .mcp_client import monthly_evidence
+from .paths import ANALYSIS_OUTPUTS
 
 class EmptyInput(BaseModel):
     """Evidence is bound to this run; callers cannot alter filters or read other files."""
@@ -58,6 +61,8 @@ def check_report(report, evidence):
         unknown=set(finding.evidence_refs)-set(evidence['facts'])
         if unknown:
             raise ValueError(f'不存在的证据引用：{sorted(unknown)}')
+    if any(re.search(r'\d', item) for item in report.limitations):
+        raise ValueError('限制说明不直接写数字；数值由已验证facts渲染')
     return report
 
 
@@ -106,7 +111,7 @@ def build_crew(evidence, llm):
         output_pydantic=FinalReport,guardrail=guardrail,guardrail_max_retries=1,
         agent=agents['supervisor'],context=[data,sales,customer,satisfaction,strategy]))
     return Crew(agents=list(agents.values()),tasks=tasks,process=Process.sequential,
-                memory=False,cache=True,verbose=False),agents
+                memory=False,cache=False,tracing=False,verbose=False),agents
 
 
 def model_configured():
@@ -123,10 +128,16 @@ def configured_llm():
     return LLM(**options)
 
 
-def run_crew(evidence):
+def run_monthly_crew(request, outputs=ANALYSIS_OUTPUTS, *, llm=None):
+    """Synchronous CLI entry: obtain trusted MCP evidence, then run all six roles."""
     started=time.perf_counter()
-    crew,agents=build_crew(evidence,configured_llm())
+    llm = configured_llm() if llm is None else llm
+    evidence, mcp_trace = asyncio.run(monthly_evidence(request, outputs))
+    crew,agents=build_crew(evidence,llm)
     output=crew.kickoff()
+    missing = [key for key, agent in agents.items() if not agent.tools[0]._audit]
+    if missing:
+        raise ValueError(f'角色未读取本次证据：{", ".join(missing)}')
     if output.pydantic is None:
         raise ValueError('Crew未返回可验证的结构化结果')
     report=check_report(output.pydantic,evidence)
@@ -139,7 +150,7 @@ def run_crew(evidence):
         lines.append(f"- {finding.text} [证据：{', '.join(finding.evidence_refs)}]")
     lines+=['\n## 模型说明的限制']+['- '+v for v in report.limitations]
     return {'mode':'crewai_live','evidence':evidence,'report':'\n\n'.join(lines),
-        'structured_report':report.model_dump(), 'elapsed_seconds':time.perf_counter()-started,
+        'structured_report':report.model_dump(), 'mcp_trace':mcp_trace, 'elapsed_seconds':time.perf_counter()-started,
         'usage_metrics':crew.usage_metrics.model_dump() if crew.usage_metrics else {},
         'tool_trace':[event for agent in agents.values() for tool in agent.tools for event in tool._audit],
         'tasks':[{'role':t.agent.role,'output':t.output.raw if t.output else None} for t in crew.tasks]}

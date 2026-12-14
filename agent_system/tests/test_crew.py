@@ -2,15 +2,17 @@
 import importlib.util
 import json
 import os
+from pathlib import Path
+import tempfile
 import unittest
-from test_diagnosis import fixture
+from test_diagnosis import fixture, write_diagnosis_fixture
 from agent_system.diagnosis import DiagnosisRequest,build_evidence
 
 os.environ.setdefault('OTEL_SDK_DISABLED','true')
 os.environ.setdefault('CREWAI_TRACING_ENABLED','false')
 AVAILABLE=importlib.util.find_spec('crewai') is not None
 if AVAILABLE:
-    from agent_system.crew import build_crew,check_report,configured_llm
+    from agent_system.crew import build_crew,check_report,configured_llm,run_monthly_crew
     from crewai import BaseLLM,Process
 
     class ConstructionOnlyLLM(BaseLLM):
@@ -20,6 +22,22 @@ if AVAILABLE:
             raise AssertionError('No model calls are permitted in this test')
         def supports_function_calling(self):
             return True
+
+
+    class ScriptedLLM(ConstructionOnlyLLM):
+        def supports_function_calling(self):
+            return False
+
+        def call(self, messages, *args, **kwargs):
+            if not any(row.get('role') == 'assistant' and
+                       'Action: get_bound_evidence' in row.get('content', '') for row in messages):
+                return 'Thought: I need the evidence.\nAction: get_bound_evidence\nAction Input: {}'
+            answer = json.dumps({
+                'direction': 'decline',
+                'findings': [{'text': '销售额下降。', 'evidence_refs': ['sales.change_brl']}],
+                'limitations': ['比较不证明因果。'],
+            }, ensure_ascii=False)
+            return answer if kwargs.get('response_model') else 'Final Answer: ' + answer
 
 
 @unittest.skipUnless(AVAILABLE,'Run in agent_system/.venv to validate real CrewAI objects')
@@ -58,6 +76,17 @@ class CrewStructureTests(unittest.TestCase):
         r['findings'][0]['evidence_refs']=['nonexistent']
         with self.assertRaises(ValueError):
             check_report(r,self.e)
+
+    def test_real_kickoff_with_scripted_model_consumes_mcp_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            outputs = Path(directory)
+            write_diagnosis_fixture(outputs)
+            result = run_monthly_crew(DiagnosisRequest('2018-06'), outputs, llm=ScriptedLLM())
+        self.assertEqual(len(result['tasks']), 7)
+        self.assertEqual(len({event['role'] for event in result['tool_trace']}), 6)
+        self.assertEqual(result['evidence']['facts']['sales.change_brl'], -150.)
+        self.assertIn('150.00', result['report'])
+        self.assertEqual(result['mcp_trace']['calls'][0]['evidence_ref'], 'diagnosis.monthly')
 
     def test_missing_model_configuration_fails_without_call(self):
         from unittest.mock import patch
