@@ -14,7 +14,11 @@ def main():
     parser.add_argument('--state',action='append',default=[])
     parser.add_argument('--category',action='append',default=[])
     parser.add_argument('--mode',choices=['reference','rules','crew'],help='diagnosis默认reference；analysis默认rules且不支持模型模式')
+    parser.add_argument('--language', choices=['zh','fr'], help='月度诊断输出语言，默认 zh')
     args=parser.parse_args()
+    if args.language and args.workflow != 'diagnosis':
+        parser.error('--language 仅用于月度诊断')
+    language = args.language or 'zh'
     if args.workflow=='supervised':
         if args.mode not in (None,'rules'):
             parser.error('主管按问题分派目前只支持rules无模型后端')
@@ -56,14 +60,14 @@ def main():
             from dotenv import load_dotenv
             load_dotenv(AGENT_ROOT/'.env',override=False)
             from .crew import run_monthly_crew
-            result=run_monthly_crew(request,ANALYSIS_OUTPUTS)
+            result=run_monthly_crew(request,ANALYSIS_OUTPUTS,language=language)
         except (ImportError,RuntimeError,ValueError) as exc:
             parser.exit(2,f'CrewAI流程未完成：{exc}\n请核对模型与数据配置；可用 --mode reference 单独运行确定性统计。\n')
     else:
-        result=run_reference(ANALYSIS_OUTPUTS,request)
+        result=run_reference(ANALYSIS_OUTPUTS,request,language)
     target=save_run(result,RUN_OUTPUTS)
     print(result['report'])
-    print(f'\n保存至：{target}')
+    print(f'\nEnregistré dans : {target}' if language == 'fr' else f'\n保存至：{target}')
 
 if __name__=='__main__':
     main()

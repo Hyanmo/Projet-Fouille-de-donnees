@@ -25,6 +25,10 @@ if AVAILABLE:
 
 
     class ScriptedLLM(ConstructionOnlyLLM):
+        def __init__(self, language):
+            super().__init__()
+            self.language = language
+
         def supports_function_calling(self):
             return False
 
@@ -34,8 +38,8 @@ if AVAILABLE:
                 return 'Thought: I need the evidence.\nAction: get_bound_evidence\nAction Input: {}'
             answer = json.dumps({
                 'direction': 'decline',
-                'findings': [{'text': '销售额下降。', 'evidence_refs': ['sales.change_brl']}],
-                'limitations': ['比较不证明因果。'],
+                'findings': [{'text': '销售额下降。' if self.language == 'zh' else 'Les ventes sont en baisse.', 'evidence_refs': ['sales.change_brl']}],
+                'limitations': ['比较不证明因果。' if self.language == 'zh' else 'Ce constat ne prouve pas une cause.'],
             }, ensure_ascii=False)
             return answer if kwargs.get('response_model') else 'Final Answer: ' + answer
 
@@ -81,12 +85,26 @@ class CrewStructureTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             outputs = Path(directory)
             write_diagnosis_fixture(outputs)
-            result = run_monthly_crew(DiagnosisRequest('2018-06'), outputs, llm=ScriptedLLM())
-        self.assertEqual(len(result['tasks']), 7)
-        self.assertEqual(len({event['role'] for event in result['tool_trace']}), 6)
-        self.assertEqual(result['evidence']['facts']['sales.change_brl'], -150.)
-        self.assertIn('150.00', result['report'])
-        self.assertEqual(result['mcp_trace']['calls'][0]['evidence_ref'], 'diagnosis.monthly')
+            for lang, number, prose in [('zh', '150.00', '销售额下降'), ('fr', '150,00', 'ventes sont en baisse')]:
+                with self.subTest(language=lang):
+                    result = run_monthly_crew(DiagnosisRequest('2018-06'), outputs,
+                                              llm=ScriptedLLM(lang), language=lang)
+                    self.assertEqual(len(result['tasks']), 7)
+                    self.assertEqual(len({event['role'] for event in result['tool_trace']}), 6)
+                    self.assertEqual(result['evidence']['facts']['sales.change_brl'], -150.)
+                    self.assertIn(number, result['report'])
+                    self.assertIn(prose, result['report'])
+                    self.assertEqual(result['mcp_trace']['calls'][0]['evidence_ref'], 'diagnosis.monthly')
+
+    def test_model_prose_rejects_digits_and_wrong_script(self):
+        for text, language in [('Les ventes ont perdu 20 BRL.', 'fr'), ('销售下降。', 'fr'),
+                               ('Les ventes baissent.', 'zh')]:
+            with self.subTest(text=text):
+                with self.assertRaises(ValueError):
+                    check_report({'direction': 'decline',
+                                  'findings': [{'text': text, 'evidence_refs': ['sales.change_brl']}],
+                                  'limitations': ['不能证明原因。']},
+                                 self.e, language)
 
     def test_missing_model_configuration_fails_without_call(self):
         from unittest.mock import patch

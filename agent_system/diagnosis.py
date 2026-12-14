@@ -9,6 +9,7 @@ import uuid
 import numpy as np
 import pandas as pd
 from traditional_analysis.olist_analysis.business_metrics import load_dashboard_data, select_data, kpis, rankings, compare_groups
+from .grounded_reply import format_number, sales_summary
 
 
 @dataclass(frozen=True)
@@ -126,13 +127,17 @@ def validate_evidence(evidence):
     return {'passed': True, 'checks': ['销售差额一致', '品类变化额守恒', '地区变化额守恒', '可计算时订单量与客单价分解守恒']}
 
 
-def render_reference_report(e):
+def render_reference_report(e, language="zh", *, modeled=False):
     f = e['facts']
-    label = {'decline':'下降','increase':'上升','unchanged':'基本持平'}[e['direction']]
-    rate = '上期为零，增长率不可计算' if f['sales.change_rate'] is None else f"变化率 {f['sales.change_rate']:+.2%}"
-    lines = ['# 月度销售变化诊断（确定性统计，无模型）',
-        f"比较 {e['periods']['current']} 与 {e['periods']['previous']}，销售额{label}。",
-        f"本期 R$ {f['sales.current_brl']:,.2f}，上期 R$ {f['sales.previous_brl']:,.2f}，差额 R$ {f['sales.change_brl']:+,.2f}；{rate}。",
+    if language == "fr":
+        return _render_french(e, modeled)
+    filters = e['request']
+    states = ', '.join(filters['states']) or '不限'
+    categories = ', '.join(filters['categories']) or '不限'
+    lines = ['# 月度销售变化诊断（确定性统计，无模型）' if not modeled
+             else '# 月度销售变化诊断（Python参考统计）',
+             *sales_summary(e, 'zh'),
+             f'范围：州 {states}；品类 {categories}。销售额不含运费。',
         f"订单数：{f['sales.previous_orders']:,} → {f['sales.current_orders']:,}。",
         f"日均销售额：R$ {f['sales.previous_daily_brl']:,.2f} → R$ {f['sales.current_daily_brl']:,.2f}。"]
     if e['direction'] != 'decline':
@@ -155,11 +160,75 @@ def render_reference_report(e):
         '这些同期指标供交叉检查，不能直接归因为销售变化的原因。']
     lines += ['\n## 解释边界'] + ['- '+x for x in e['warnings']+e['limits']]
     lines += ['\n依据：随报告保存的evidence.json，facts字段；原始来源为orders_prepared.csv与items_prepared.csv。',
-              '本报告由确定性代码生成，没有调用语言模型，也没有执行CrewAI推理。']
+              '以上为确定性统计，以下为 CrewAI 模型解释。' if modeled
+              else '本报告由确定性代码生成，没有调用语言模型，也没有执行CrewAI推理。']
     return '\n\n'.join(lines)
 
 
-def run_reference(outputs, request):
+FR_WARNINGS = {
+    '比较月份超出订单日期覆盖，结果不足以判断完整月销售变化。':
+        'La comparaison déborde de la période couverte ; elle ne permet pas de juger deux mois complets.',
+    '涉及有效销售首尾月份，存在启动期稀疏或已送达口径的截尾偏差，不能把尾部零值解释为业务崩跌。':
+        'Les mois aux limites de la période sont incomplets ; une valeur nulle en fin de fenêtre ne prouve pas un effondrement.',
+    '至少一个时期无有效订单；客单价分解或增长率可能不可计算，零记录不能证明数据覆盖完整。':
+        'Au moins un mois n’a pas de commande admissible ; le panier ou le taux de variation peut être indisponible.',
+}
+
+
+def _render_french(e, modeled):
+    f = e['facts']
+    def format_fact(value, digits=2, signed=False, percent=False):
+        if value is None:
+            return 'non disponible'
+        result = format_number(value * 100 if percent else value, 'fr', digits, signed=signed)
+        return result + ('\u00a0%' if percent else '')
+
+    def comparison(key, suffix='', **kwargs):
+        return ' → '.join(format_fact(f[f'{key}.{period}{suffix}'], **kwargs)
+                          for period in ('previous', 'current'))
+
+    filters = e['request']
+    states = ', '.join(filters['states']) or 'tous'
+    categories = ', '.join(filters['categories']) or 'toutes'
+    lines = ['# Diagnostic mensuel des ventes (statistiques Python'
+             + (')' if modeled else ', sans modèle)'),
+             *sales_summary(e, 'fr'),
+             f"Périmètre : États {states} ; catégories {categories}. Montants hors livraison.",
+             f"Commandes : {comparison('sales', '_orders', digits=0)}.",
+             f"Ventes moyennes quotidiennes : {comparison('sales', '_daily_brl')} BRL."]
+    if e['direction'] != 'decline':
+        lines.append('Le périmètre analysé ne confirme pas une baisse des ventes.')
+    if e['decomposition']:
+        d = e['decomposition']
+        lines.append(f"Décomposition : volume {format_fact(d['order_count_effect_brl'], signed=True)} BRL "
+                     f"et panier moyen {format_fact(d['aov_effect_brl'], signed=True)} BRL. "
+                     "Cette décomposition n’établit pas de causalité.")
+    for key, label in [('category', 'Catégories'), ('customer_state', 'États des clients')]:
+        lines.append(f'## {label} : principales contributions à la baisse')
+        rows = f[f'breakdown.{key}']['largest_declines']
+        lines.extend([f"- {r[key]} : {format_fact(r['变化额'], signed=True)} BRL" for r in rows]
+                     or ['Aucun groupe en baisse.'])
+    lines.extend([
+        '## Clients et satisfaction',
+        f"Clients : {comparison('customers', digits=0)} ; taux de réachat dans le mois : "
+        f"{comparison('customers', '_repeat_rate', percent=True)}. Ce taux ne mesure pas la rétention.",
+        f"Note moyenne : {comparison('satisfaction', '_rating')} ; commandes notées : "
+        f"{comparison('satisfaction', '_reviewed_orders', digits=0)}.",
+        f"Taux de retard : {comparison('satisfaction', '_late_rate', percent=True)} ; "
+        f"commandes admissibles pour la livraison : {comparison('satisfaction', '_valid_delivery_orders', digits=0)}.",
+        '## Limites',
+        *(f"- {FR_WARNINGS.get(warning, 'Avertissement de qualité : voir evidence.json.')}" for warning in e['warnings']),
+        '- Ces comparaisons sont descriptives. Notes et retards ne prouvent pas la cause du changement.',
+        '- Sans données de trafic, de marketing, de concurrence, de stocks et de coûts, impossible d’expliquer ces mécanismes ou de calculer le bénéfice.',
+        '- Aucune analyse des textes des avis : une note ne mesure pas le sentiment du texte.',
+        'Sources : evidence.json, issu de orders_prepared.csv et items_prepared.csv.',
+        'Les explications CrewAI suivent les statistiques vérifiées.' if modeled
+        else 'Ce diagnostic a été calculé sans appel à un modèle de langage.',
+    ])
+    return '\n\n'.join(lines)
+
+
+def run_reference(outputs, request, language="zh"):
     started=time.perf_counter()
     trace=[]
     stamp=time.perf_counter()
@@ -180,7 +249,7 @@ def run_reference(outputs, request):
     trace.append({'step':'validate_evidence','status':'passed','seconds':time.perf_counter()-stamp})
     evidence['sources']=sources
     return {'mode':'reference_no_llm','llm_calls':0,'trace':trace,'evidence':evidence,
-            'report':render_reference_report(evidence),
+            'report':render_reference_report(evidence, language),
             'elapsed_seconds':time.perf_counter()-started}
 
 

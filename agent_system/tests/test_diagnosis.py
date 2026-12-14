@@ -67,6 +67,21 @@ class DiagnosisTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_evidence(e)
 
+    def test_french_report_renders_verified_numbers_and_denominators(self):
+        e = build_evidence(*fixture(), DiagnosisRequest('2018-06', states=('SP',)))
+        rendered = render_reference_report(e, 'fr')
+        self.assertIn('100,00 → 50,00 BRL', rendered)
+        self.assertIn('−50,00 BRL', rendered)
+        self.assertIn('États SP', rendered)
+        self.assertIn('commandes notées : 1 → 0', rendered)
+        self.assertNotIn('下降', rendered)
+
+    def test_french_report_keeps_boundary_and_zero_rate_warning(self):
+        e = build_evidence(*fixture(), DiagnosisRequest('2018-09'))
+        rendered = render_reference_report(e, 'fr')
+        self.assertIn('taux non calculable', rendered)
+        self.assertIn('déborde de la période couverte', rendered)
+
     def test_save_uses_distinct_run_directories(self):
         e=build_evidence(*fixture(),DiagnosisRequest('2018-06'))
         r={'evidence':e,'report':render_reference_report(e),'mode':'reference_no_llm','llm_calls':0}

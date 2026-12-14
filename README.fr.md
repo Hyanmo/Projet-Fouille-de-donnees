@@ -4,7 +4,7 @@ Conception d’un assistant intelligent multi-agents pour l’analyse et le pilo
 
 [中文](README.md) · Français · [Guide chinois/français](docs/zh_fr_language_switch.md)
 
-Le système analyse les ventes du jeu public Olist et fournit un tableau de bord Streamlit. Le superviseur sélectionne des rôles et des outils selon des règles explicites. Le diagnostic mensuel et les workflows sans LLM sont exécutables ; le client et le serveur MCP locaux sont testables séparément. La conversation libre et l’intégration de CrewAI avec MCP et Colab restent à terminer.
+Le système analyse les ventes du jeu public Olist et fournit un tableau de bord Streamlit. Le superviseur sélectionne des rôles et des outils selon des règles explicites. Le diagnostic mensuel et les workflows sans LLM sont exécutables ; le diagnostic mensuel CrewAI lit ses preuves via MCP et propose une sortie chinoise ou française. Le test GPU Colab est distinct ; son intégration à CrewAI et la conversation libre restent à livrer.
 
 ## Organisation
 

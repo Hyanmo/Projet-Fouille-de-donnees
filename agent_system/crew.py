@@ -2,7 +2,6 @@
 import asyncio
 import json
 import os
-import re
 import time
 from pathlib import Path
 from typing import Type
@@ -15,6 +14,7 @@ from crewai import Agent, Crew, LLM, Process, Task
 from crewai.tools import BaseTool
 from .diagnosis import render_reference_report, validate_evidence
 from .roles import ROLES
+from .grounded_reply import validate_explanation
 from .mcp_client import monthly_evidence
 from .paths import ANALYSIS_OUTPUTS
 
@@ -41,7 +41,7 @@ class EvidenceTool(BaseTool):
         return self._payload
 
 class Finding(BaseModel):
-    text: str = Field(description='中文解释，不写阿拉伯数字；具体数值由界面从证据事实渲染')
+    text: str = Field(description='Explanation in the requested language, without digits; Python renders values')
     evidence_refs: list[str] = Field(min_length=1, description='支持该解释的facts字段ID')
 
 class FinalReport(BaseModel):
@@ -51,27 +51,28 @@ class FinalReport(BaseModel):
     limitations: list[str] = Field(min_length=1)
 
 
-def check_report(report, evidence):
+def check_report(report, evidence, language="zh"):
     report=FinalReport.model_validate(report)
     if report.direction != evidence['direction']:
         raise ValueError('下降前提与确定性计算不一致')
     for finding in report.findings+report.recommendations:
-        if re.search(r'\d',finding.text):
-            raise ValueError('解释中不直接重写数字；数值由已验证facts渲染')
+        validate_explanation(finding.text, language)
         unknown=set(finding.evidence_refs)-set(evidence['facts'])
         if unknown:
             raise ValueError(f'不存在的证据引用：{sorted(unknown)}')
-    if any(re.search(r'\d', item) for item in report.limitations):
-        raise ValueError('限制说明不直接写数字；数值由已验证facts渲染')
+    for item in report.limitations:
+        validate_explanation(item, language)
     return report
 
 
-def build_crew(evidence, llm):
+def build_crew(evidence, llm, language="zh"):
     """Construct only. Explicit llm prevents CrewAI selecting an implicit provider."""
     validate_evidence(evidence)
     common = {'periods':evidence['periods'],'request':evidence['request'],
               'scope':evidence['scope'],'direction':evidence['direction'],
               'warnings':evidence['warnings'],'limits':evidence['limits']}
+    language_rule = (' Réponds uniquement en français, sans traduire les identifiants de preuve.'
+                     if language == 'fr' else ' 请用中文，不翻译事实ID。')
     agents={}
     for key,(role,goal) in ROLES.items():
         payload=dict(common)
@@ -87,8 +88,8 @@ def build_crew(evidence, llm):
             max_iter=4,max_retry_limit=1,max_execution_time=90,verbose=False)
     tasks=[]
     def add(key, description, context):
-        task=Task(description=description+' 必须先读取get_bound_evidence工具，并在结论中使用原始事实ID。',
-            expected_output='中文分析：范围、事实引用、结论、未知项与限制。',
+        task=Task(description=description+' 必须先读取get_bound_evidence工具，并在结论中使用原始事实ID。'+language_rule,
+            expected_output='分析：范围、事实引用、结论、未知项与限制。'+language_rule,
             agent=agents[key],context=context)
         tasks.append(task)
         return task
@@ -102,11 +103,11 @@ def build_crew(evidence, llm):
         try:
             if output.pydantic is None:
                 raise ValueError('必须返回FinalReport结构化结果')
-            check_report(output.pydantic,evidence)
+            check_report(output.pydantic,evidence,language)
             return True,output
         except (ValueError,TypeError) as exc:
             return False,str(exc)
-    tasks.append(Task(description='审阅上游分析并输出FinalReport。direction必须匹配证据；每条发现或建议引用真实facts键。text不写阿拉伯数字，具体数值由应用从事实表渲染。保留覆盖和因果限制。不要把建议称为已验证原因。',
+    tasks.append(Task(description='审阅上游分析并输出FinalReport。direction必须匹配证据；每条发现或建议引用真实facts键。text不写阿拉伯数字，具体数值由应用从事实表渲染。保留覆盖和因果限制。不要把建议称为已验证原因。'+language_rule,
         expected_output='FinalReport结构：direction、findings、recommendations、limitations。',
         output_pydantic=FinalReport,guardrail=guardrail,guardrail_max_retries=1,
         agent=agents['supervisor'],context=[data,sales,customer,satisfaction,strategy]))
@@ -128,28 +129,35 @@ def configured_llm():
     return LLM(**options)
 
 
-def run_monthly_crew(request, outputs=ANALYSIS_OUTPUTS, *, llm=None):
+def run_monthly_crew(request, outputs=ANALYSIS_OUTPUTS, *, llm=None, language="zh"):
     """Synchronous CLI entry: obtain trusted MCP evidence, then run all six roles."""
     started=time.perf_counter()
     llm = configured_llm() if llm is None else llm
     evidence, mcp_trace = asyncio.run(monthly_evidence(request, outputs))
-    crew,agents=build_crew(evidence,llm)
+    crew,agents=build_crew(evidence,llm,language)
     output=crew.kickoff()
     missing = [key for key, agent in agents.items() if not agent.tools[0]._audit]
     if missing:
         raise ValueError(f'角色未读取本次证据：{", ".join(missing)}')
     if output.pydantic is None:
         raise ValueError('Crew未返回可验证的结构化结果')
-    report=check_report(output.pydantic,evidence)
-    lines=[render_reference_report(evidence).replace('（确定性统计，无模型）','（Python参考统计）').replace('本报告由确定性代码生成，没有调用语言模型，也没有执行CrewAI推理。','以上为确定性统计，以下为CrewAI模型解释。')]
-    lines+=['\n# CrewAI解释（数值由上方参考统计提供）']
+    report=check_report(output.pydantic,evidence,language)
+    titles = {
+        'zh': ('CrewAI解释（数值见上方参考统计）', '建议', '模型说明的限制', '证据'),
+        'fr': ('Interprétation CrewAI (chiffres ci-dessus)', 'Recommandations',
+               'Limites de l’interprétation', 'preuves'),
+    }[language]
+    lines = [render_reference_report(evidence, language, modeled=True), '# ' + titles[0]]
+    def add(finding):
+        lines.append(f"- {finding.text} [{titles[3]} : {', '.join(finding.evidence_refs)}]")
     for finding in report.findings:
-        lines.append(f"- {finding.text} [证据：{', '.join(finding.evidence_refs)}]")
-    lines+=['\n## 建议']
-    for finding in report.recommendations:
-        lines.append(f"- {finding.text} [证据：{', '.join(finding.evidence_refs)}]")
-    lines+=['\n## 模型说明的限制']+['- '+v for v in report.limitations]
-    return {'mode':'crewai_live','evidence':evidence,'report':'\n\n'.join(lines),
+        add(finding)
+    if report.recommendations:
+        lines.append('## ' + titles[1])
+        for finding in report.recommendations:
+            add(finding)
+    lines += ['## ' + titles[2]] + ['- '+v for v in report.limitations]
+    return {'mode':'crewai_live','language':language,'evidence':evidence,'report':'\n\n'.join(lines),
         'structured_report':report.model_dump(), 'mcp_trace':mcp_trace, 'elapsed_seconds':time.perf_counter()-started,
         'usage_metrics':crew.usage_metrics.model_dump() if crew.usage_metrics else {},
         'tool_trace':[event for agent in agents.values() for tool in agent.tools for event in tool._audit],

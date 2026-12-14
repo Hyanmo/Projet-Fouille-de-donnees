@@ -123,10 +123,11 @@ cp agent_system/.env.example agent_system/.env
 在本地编辑 `agent_system/.env`，设置 `CREWAI_MODEL`、`CREWAI_API_KEY`，兼容API按需设置 `CREWAI_BASE_URL`。不要把密钥发到聊天或写入跟踪文件。运行真实模型时，任务上下文和聚合分析证据将发送给所配置模型服务；当前无模型验证不发送这些数据。
 
 ```bash
-agent_system/.venv/bin/python -m agent_system.cli --month 2018-06 --mode crew
+agent_system/.venv/bin/python -m agent_system.cli --month 2018-06 --mode crew --language fr
+agent_system/.venv/bin/python -m agent_system.cli --month 2018-06 --mode reference --language zh
 ```
 
-缺少模型配置时明确停止；不会默认借用当前Codex会话或隐式选择一个提供商。真实Crew报告包含Python参考数值与模型解释两部分。当前不自动替代看板统计结果。
+缺少模型配置时明确停止；不会默认借用当前Codex会话或隐式选择一个提供商。月度诊断接受 `--language zh|fr`，默认中文。真实 Crew 报告包含 Python 参考数值与模型解释两部分。当前不自动替代看板统计结果。
 
 ## 验证
 
