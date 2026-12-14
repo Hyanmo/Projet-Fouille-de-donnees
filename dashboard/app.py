@@ -254,11 +254,15 @@ if page == '销售总览':
 
 elif page == '销售变化诊断':
     from agent_system.diagnosis import DiagnosisRequest, run_reference, save_run
-    st.info('当前为无模型统计验证。已准备六角色CrewAI工作流，本页不会调用语言模型，也不会把规则报告冒充Agent回答。')
     st.caption('本诊断按明确的自然月比较，月份选择覆盖顶部日期范围；沿用顶部州和品类筛选。月份天数可能不同，同时展示日均金额。')
     months = pd.period_range(orders.purchase_date.min().to_period('M'), orders.purchase_date.max().to_period('M'),freq='M').astype(str).tolist()
-    month = st.selectbox('诊断月份（与上个自然月比较）',months,index=months.index(str(end.to_period('M'))))
+    month = st.selectbox('诊断月份（与上个自然月比较）',months,index=months.index(str(end.to_period('M'))),key='diagnosis_month')
     request=DiagnosisRequest(month,tuple(states),tuple(categories))
+    from dashboard.monthly_chat_view import monthly_chat_view
+    monthly_chat_view(OUT, request, chart)
+    st.divider()
+    st.subheader('销售变化诊断')
+    st.info('当前为无模型统计验证。已准备六角色CrewAI工作流，本页不会调用语言模型，也不会把规则报告冒充Agent回答。')
     if st.button('运行销售变化诊断',type='primary'):
         try:
             with st.spinner('计算销售、客户与满意度证据，并检查金额一致性…'):

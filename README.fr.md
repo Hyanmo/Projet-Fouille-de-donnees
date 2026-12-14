@@ -6,6 +6,8 @@ Conception d’un assistant intelligent multi-agents pour l’analyse et le pilo
 
 Le système analyse les ventes du jeu public Olist et fournit un tableau de bord Streamlit. Le superviseur sélectionne des rôles et des outils selon des règles explicites. Le diagnostic mensuel et les workflows sans LLM sont exécutables ; le diagnostic mensuel CrewAI lit ses preuves via MCP et propose une sortie chinoise ou française. Le test GPU Colab est distinct ; son intégration à CrewAI et la conversation libre restent à livrer.
 
+Dans « Diagnostic de la variation des ventes », demandez une comparaison avec le mois précédent, puis la contribution du volume ou du panier moyen. Le dialogue utilise les preuves vérifiées du MCP local, sans Colab ni CrewAI. Il ne déduit ni bénéfice ni causalité.
+
 ## Organisation
 
 - `traditional_analysis/` : préparation des données, statistiques, prévisions, modèles de sentiment, notebooks et tests.
