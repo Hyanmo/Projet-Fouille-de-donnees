@@ -84,6 +84,8 @@ def test_dashboard_language_switch_all_pages():
     for page in PAGES:
         app.radio(key='page').set_value(page).run()
         assert not app.exception, (page, [e.message for e in app.exception])
+    assert not app.chat_input
+    app.button(key='bi_assistant').click().run()
     assert app.chat_input(key='monthly_chat_question')
     app.radio(key='page').set_value('项目完成度').run()
     app.selectbox(key='ui_language').select('zh').run()

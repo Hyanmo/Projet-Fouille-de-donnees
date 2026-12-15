@@ -19,11 +19,11 @@ language_selector()
 st.markdown('''<style>
 .block-container{padding:3rem 2rem 2rem;max-width:1360px}
 header[data-testid="stHeader"]{background:transparent}
-[data-testid="stSidebar"]{border-right:1px solid #e3e8ef}
-[data-testid="stMetric"]{background:#fff;border:1px solid #e3e8ef;border-radius:12px;padding:14px 16px}
+[data-testid="stSidebar"]{border-right:1px solid var(--st-border-color, currentColor)}
+[data-testid="stMetric"]{background:var(--st-secondary-background-color, transparent);border:1px solid var(--st-border-color, transparent);border-radius:12px;padding:14px 16px}
 [data-testid="stMetricValue"]{font-size:clamp(20px,2.3vw,34px)}
-[data-testid="stPlotlyChart"]{border:1px solid #e3e8ef;border-radius:12px;overflow:hidden}
-[data-testid="stPopoverBody"]{width:min(440px,calc(100vw - 24px));max-height:78vh;overflow-y:auto}
+[data-testid="stPlotlyChart"]{border:1px solid var(--st-border-color, transparent);border-radius:12px;overflow:hidden}
+.st-key-assistant_history{height:clamp(180px,55dvh,760px)!important}
 [data-testid="stMainBlockContainer"] [data-testid="stHorizontalBlock"]{gap:1rem}
 h1,h2,h3{letter-spacing:-.03em}
 @media(max-width:700px){.block-container{padding:3rem 1rem 1rem}}
@@ -65,13 +65,11 @@ PALETTE = ['#365edc', '#168584', '#7c57b9', '#cb5a61', '#48815d', '#906128']
 
 def chart(fig, key, height=225, selectable=None):
     fig = localize_figure(fig)
-    fig.update_layout(paper_bgcolor='#ffffff', plot_bgcolor='#ffffff',
-        font=dict(family='Arial, sans-serif', size=14, color='#334155'),
+    fig.update_layout(paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)',
+        font=dict(family='Arial, sans-serif', size=14),
         margin=dict(l=12, r=16, t=22, b=14), height=height,
         colorway=PALETTE, legend=dict(orientation='h', y=-.2),
-        hoverlabel=dict(bgcolor='#f1f5f9', font_size=14))
-    fig.update_xaxes(gridcolor='#e8edf5', zerolinecolor='#cbd5e1')
-    fig.update_yaxes(gridcolor='#e8edf5', zerolinecolor='#cbd5e1')
+        hoverlabel=dict(font_size=14))
     if selectable:
         def apply_selection():
             points = st.session_state[key].selection.points
@@ -108,7 +106,7 @@ with st.sidebar:
     st.divider()
     st.caption('默认展示2017-01至2018-07。启动期与尾部月份可能存在覆盖不足或截尾偏差。')
 
-heading, assistant = st.columns([8, 1], vertical_alignment='center')
+heading, assistant = st.columns([5, 1], vertical_alignment='center')
 with heading:
     st.title('销售总览' if page == '销售总览' else page)
     st.caption('Olist · 巴西电商 · BRL' if language() == 'zh' else 'Olist · E-commerce brésilien · BRL')
@@ -135,18 +133,30 @@ if start > end:
 from agent_system.diagnosis import DiagnosisRequest
 from dashboard.monthly_chat_view import monthly_chat_view
 
+def close_assistant():
+    st.session_state["assistant_open"] = False
+
+
+@st.dialog('AI 助手' if language() == 'zh' else 'Assistant IA',
+           width=760, position='right', icon=':material/auto_awesome:', on_dismiss=close_assistant)
+def open_assistant():
+    months = pd.period_range(orders.purchase_date.min().to_period('M'),
+                             orders.purchase_date.max().to_period('M'), freq='M').astype(str).tolist()
+    anchor = str(end.to_period('M'))
+    if st.session_state.get('diagnosis_anchor') != anchor:
+        st.session_state.pop('diagnosis_month', None)
+        st.session_state['diagnosis_anchor'] = anchor
+    month = st.selectbox('诊断月份（与上个自然月比较）', months, index=months.index(anchor),
+                         key='diagnosis_month')
+    monthly_chat_view(OUT, DiagnosisRequest(month, tuple(states), tuple(categories)), chart)
+
+
 with assistant:
-    with st.popover('AI', icon=':material/auto_awesome:', width='stretch', key='bi_assistant',
-                    help='打开分析助手' if language() == 'zh' else 'Ouvrir l’assistant'):
-        months = pd.period_range(orders.purchase_date.min().to_period('M'),
-                                 orders.purchase_date.max().to_period('M'), freq='M').astype(str).tolist()
-        anchor = str(end.to_period('M'))
-        if st.session_state.get('diagnosis_anchor') != anchor:
-            st.session_state.pop('diagnosis_month', None)
-            st.session_state['diagnosis_anchor'] = anchor
-        month = st.selectbox('诊断月份（与上个自然月比较）', months, index=months.index(anchor),
-                             key='diagnosis_month')
-        monthly_chat_view(OUT, DiagnosisRequest(month, tuple(states), tuple(categories)), chart)
+    if st.button('AI 助手' if language() == 'zh' else 'Assistant IA',
+                 icon=':material/auto_awesome:', type='primary', width='stretch', key='bi_assistant'):
+        st.session_state["assistant_open"] = True
+if st.session_state.get("assistant_open"):
+    open_assistant()
 
 static_page = page in ['预测与异常', '情感模型', '项目完成度']
 if static_page:

@@ -35,6 +35,8 @@ class MonthlyChatTests(unittest.TestCase):
                 app.multiselect(key="states").set_value(["SP"]).run()
                 self.assertEqual(app.radio(key="page").value, "销售总览")
                 self.assertEqual(len(app.metric), 4)
+                self.assertFalse(app.chat_input)
+                app.button(key="bi_assistant").click().run()
                 app.selectbox(key="diagnosis_month").select("2018-06").run()
                 self.assertFalse(app.exception)
                 app.chat_input(key="monthly_chat_question").set_value(initial).run()
