@@ -2,11 +2,11 @@
 
 中文 · [Français](README.fr.md) · [中法语言切换与开发约定](docs/zh_fr_language_switch.md)
 
-看板左侧栏选择 **语言 / Langue → 中文 / Français**。界面和当前规则报告支持中法切换，法语业务问题采用有限词汇规则路由；月度 CrewAI 命令行已接入本地 MCP，支持中法输出。Colab 可用于看板中的两类指标追问，尚未接入完整 CrewAI 流程。
+看板左侧栏选择 **语言 / Langue → 中文 / Français**。AI 助手默认使用 Colab T4 上的 Qwen2.5-7B-Instruct，支持自然提问、上下文追问和中法回答；规则基线可在选项中切换。月度 CrewAI 命令行也已接入本地 MCP，但看板对话与六角色 CrewAI 仍是独立路径。
 
 仓库只包含源码、Notebook、测试和文档；原始数据、生成结果、虚拟环境、模型权重和密钥不提交。新机器先按 [数据说明](traditional_analysis/data/README.md) 准备数据并运行分析，再启动看板。完整环境安装与复现顺序见 [法语 README](README.fr.md)。
 
-点击看板右上角的 **AI** 图标，可用中法自然语言比较当前筛选月份与上月，再追问订单量或客单价的贡献。本地 MCP 读取已核验证据，默认不使用模型；启用可选的 Colab GPU 后，模型只选订单量或客单价，仍由本地 Python 写出金额，不上传 Olist 数据。看板对话不调用 CrewAI。
+点击右上角 **AI 助手** 即可提问，例如「帮我看看六月圣保罗卖得咋样」，再问「那每单花的钱呢」「说简单一点」。模型理解问题并选择受限的月份、州和品类，本地 MCP 计算并核验证据，再由模型解释；模型生成文字解释，Python 直接从已核验证据生成指标数值表，避免模型把数字放到错误指标上。支持月度销售、订单、客单价、购买客户、月内复购、评分、延误率及分组变化，不支持任意 SQL 或数据访问。Colab 会收到问题、近期对话、范围目录和聚合统计，不发送原始订单、客户资料或评论。模型在 Colab 常驻提供 HTTP API，本地只发送请求；聊天不创建运行时、不下载权重、不启动脚本。服务启动时加载一次，按用户要求保持运行，由管理命令显式停止。启动方式见看板说明。
 
 ## 统一入口
 
@@ -62,6 +62,6 @@ agent_system/.venv/bin/python -m agent_system.cli --month 2018-06
 
 双击 `dashboard/start_dashboard.command` 启动看板，访问 http://127.0.0.1:8501/ 。当前CrewAI结构和无模型路径已验证；真实模型推理待本地配置后验证。
 
-在看板“六角色分析”输入问题，由主管按规则选择并管理子Agent，按证据决定补查，按用户请求整理建议；模型调用为零。命令行：`agent_system/.venv/bin/python -m agent_system.cli --workflow supervised --question '30天客户复购率如何？'`。运行产物保存在 `agent_system/outputs/supervised_workflow/`，含已选/跳过角色、主管决策、动态依赖和工具轨迹。
+六角色规则分析保留在命令行，由主管按规则选择并管理子Agent，按证据决定补查，按用户请求整理建议；此基线模型调用为零：`agent_system/.venv/bin/python -m agent_system.cli --workflow supervised --question '30天客户复购率如何？'`。产物保存在 `agent_system/outputs/supervised_workflow/`，含已选/跳过角色、主管决策、动态依赖和工具轨迹。
 
 原完整顺序流程保留为对照：`agent_system/.venv/bin/python -m agent_system.cli --workflow analysis`；产物保存在 `agent_system/outputs/analysis_workflow/`。目前均使用全局传统分析证据，不接大模型。

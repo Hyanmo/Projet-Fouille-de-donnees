@@ -12,6 +12,9 @@ Le projet Olist comprend trois modules : les analyses Python reproductibles dans
 - Sentiment : TF-IDF, SVM linéaire et régression logistique, avec un test chronologique fondé sur les notes.
 - Diagnostic mensuel déterministe ; workflow à six rôles dans un ordre fixe et superviseur qui sélectionne les rôles selon des règles de question et de preuve.
 - Interface chinois/français, exports CSV localisés et questions françaises sur le vocabulaire métier pris en charge.
+- Mise à jour du 16 décembre 2026 : conversation naturelle via une API Qwen2.5-7B-Instruct résidente sur Colab T4. Le client local envoie seulement des requêtes HTTP ; Python construit le tableau chiffré depuis les preuves MCP. Cinq tours réels ont validé accueil, comparaison mensuelle, relance sur le panier, changement d’État en français et limite sur les bénéfices, sans rechargement du modèle.
+
+Limites connues de cette étape : ces tests ne couvrent pas toutes les formulations. Le retour utilisateur du 16 décembre signale encore un échec de validation pour la comparaison d’octobre 2018 au mois précédent, ainsi que des demandes de mois inutiles. Le diagnostic et les corrections restent pour une prochaine itération.
 
 ## Rôles
 
@@ -28,9 +31,9 @@ Le superviseur utilise des règles explicites et un vocabulaire borné, sans com
 
 ## À développer
 
-L’inférence réelle par grand modèle de langage, l’hébergement GPU distant, la concurrence des appels de modèle, MCP, la conversation libre et la mémoire de conversation restent à intégrer et à vérifier. Les définitions CrewAI existantes concernent le diagnostic mensuel ; elles ne prouvent pas qu’une inférence a été exécutée.
+Le dialogue et l’API GPU sont opérationnels ; l’intégration réelle des six rôles CrewAI à cette API, l’évaluation de questions plus complexes et l’historique persistant restent à développer. Les définitions CrewAI ne prouvent pas qu’une inférence réelle à six rôles a été exécutée.
 
-L’architecture GPU envisagée garde les outils et les Agents sur l’ordinateur et déplace seulement l’inférence vers un serveur GPU démarré à la demande. Elle n’est pas encore implémentée dans cette version.
+Les outils et preuves restent locaux. Le serveur Colab charge le modèle une fois et reste actif ; le dialogue ne crée aucun runtime. Des commandes distinctes démarrent, reconnectent ou arrêtent le service.
 
 ## Interprétation statistique
 
@@ -46,4 +49,4 @@ Ce texte est une synthèse française de l’état actuel. L’évaluation histo
 
 
 ### Mise à jour : analyse traditionnelle
-Les cahiers 01–07 couvrent la qualité et les jointures, les ventes, la segmentation RFM, le réachat, la livraison, la prévision, les anomalies et les scénarios. Le tableau de bord utilise uniquement le sentiment V2 : quelques étiquettes humaines corrigent l’entraînement, mais le test chronologique reste fondé sur les notes. Un test humain indépendant renforcerait cette évaluation. MCP fonctionne localement pour le diagnostic mensuel CrewAI ; la validation de la conversation complète avec Colab reste à faire.
+Les cahiers 01–07 couvrent la qualité et les jointures, les ventes, la segmentation RFM, le réachat, la livraison, la prévision, les anomalies et les scénarios. Le tableau de bord utilise uniquement le sentiment V2 : quelques étiquettes humaines corrigent l’entraînement, mais le test chronologique reste fondé sur les notes. Un test humain indépendant renforcerait cette évaluation. MCP fonctionne localement pour le diagnostic mensuel CrewAI et le dialogue Colab ; la validation GPU des six rôles reste à faire.

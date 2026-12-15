@@ -148,7 +148,10 @@ def open_assistant():
         st.session_state['diagnosis_anchor'] = anchor
     month = st.selectbox('诊断月份（与上个自然月比较）', months, index=months.index(anchor),
                          key='diagnosis_month')
-    monthly_chat_view(OUT, DiagnosisRequest(month, tuple(states), tuple(categories)), chart)
+    monthly_chat_view(OUT, DiagnosisRequest(month, tuple(states), tuple(categories)), chart,
+                      dict(months=months,
+                           states=sorted(orders.customer_state.dropna().unique().tolist()),
+                           categories=sorted(items.category.dropna().unique().tolist())))
 
 
 with assistant:

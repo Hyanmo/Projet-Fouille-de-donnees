@@ -3,46 +3,67 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from agent_system.colab_selector import ColabSelector, executable
+from agent_system.chat_backend import ModelClient, connection
+from agent_system.conversation import reply_model
+from agent_system.model_service import health
 from agent_system.monthly_chat import reply, request_key
 from dashboard.i18n import language
 
 
-def monthly_chat_view(outputs, request, chart):
+def monthly_chat_view(outputs, request, chart, catalog):
     fr = language() == "fr"
 
     def t(zh, french):
         return french if fr else zh
 
     with st.expander(t("选项与数据权限", "Options et accès aux données")):
-        st.caption(t("MCP 只读取本地预处理数据和统计表，不写入文件。Colab 只接收限定问题，不接收 Olist 数据。",
-                     "Le MCP lit les données préparées et les statistiques locales, sans écriture. Colab ne reçoit que des questions limitées, sans données Olist."))
-        colab = executable()
-        use_gpu = st.checkbox(t("用 Colab GPU 处理追问", "Utiliser le GPU Colab pour les relances"),
-                              key="monthly_chat_gpu", disabled=not colab)
-        if not colab:
-            st.caption(t("未找到 Colab CLI，可继续使用本地模式。",
-                         "CLI Colab introuvable ; le mode local reste disponible."))
+        mode = st.selectbox(t("对话方式", "Mode de dialogue"), ["model", "rules"], key="assistant_backend",
+                            format_func=lambda value: t("大模型 · 自然对话", "Modèle · conversation libre")
+                            if value == "model" else t("规则基线 · 固定句式", "Référence · phrases fixes"))
+        st.caption(t("大模型通过 Colab GPU 理解问题和生成回答，会接收问题、最近对话及聚合统计；不发送原始订单、客户资料或评论。MCP 只读本地数据。",
+                     "Le modèle sur GPU Colab reçoit les questions, le dialogue récent et les statistiques agrégées, sans commandes brutes, données clients ni avis. Le MCP est en lecture seule."))
+        st.caption(t("模型常驻 Colab，本地通过 API 请求；聊天不会重启 GPU 或重新下载模型。",
+                     "Le modèle reste actif sur Colab ; le dialogue utilise son API sans redémarrage ni téléchargement."))
+        if not connection().get("base_url"):
+            st.caption(t("模型 API 尚未配置，请先启动常驻服务。", "API non configurée ; démarrez le service résident."))
+        backend = st.session_state.get("chat_model_backend")
+        if backend is not None and getattr(backend, "transport", None) != "http":
+            if backend.__class__.__name__ == "ColabChat":
+                backend.close()
+            backend = None
+            st.session_state.pop("chat_model_backend", None)
     states = ", ".join(request.states) or t("全部", "tous")
     categories = ", ".join(request.categories) or t("全部", "toutes")
+    if mode == "model":
+        status = health().get("status")
+        st.caption({"ready": t("模型 API：已就绪 · Colab 常驻", "API prête · modèle résident Colab"),
+                    "loading": t("模型 API：正在加载模型", "API : chargement du modèle"),
+                    "error": t("模型 API：加载失败，请检查服务日志", "API : chargement échoué, vérifiez le journal")}.get(
+                        status, t("模型 API：暂不可达", "API du modèle inaccessible")))
     st.caption(t(f"月份 {request.month}（对比上月） · 州 {states} · 品类 {categories}",
                  f"Mois {request.month} (contre le mois précédent) · États : {states} · Catégories : {categories}"))
     key = request_key(request)
     session = st.session_state.get("monthly_chat")
-    if session is None or session["key"] != key:
+    if session is None or session["key"] != key or session.get("mode") != mode:
         if session is not None:
             st.caption(t("筛选已更改，开始新对话。", "La sélection a changé : nouvelle conversation."))
-        session = dict(key=key, turns=[], snapshot=None)
+        session = dict(key=key, mode=mode, turns=[], snapshot=None)
     if session["turns"] and st.button(t("清空对话", "Effacer le dialogue"), key="clear_monthly_chat"):
-        session = dict(key=key, turns=[], snapshot=None)
+        session = dict(key=key, mode=mode, turns=[], snapshot=None)
     history = st.container(height=420, autoscroll=True, key="assistant_history", border=False)
-    question = st.chat_input(t("询问当前范围的销售变化", "Posez une question sur les ventes"), key="monthly_chat_question", max_chars=500)
+    question = st.chat_input(t("直接说你想了解什么，也可以接着追问", "Posez votre question ou poursuivez le dialogue"), key="monthly_chat_question", max_chars=1000)
     if question and question.strip():
-        with st.spinner(t("正在核对本地证据…", "Vérification des preuves locales…")):
-            selector = ColabSelector(colab) if use_gpu and colab else None
-            answer, session["snapshot"] = reply(
-                question, request, outputs, language(), session["snapshot"], selector=selector
-            )
+        with st.spinner(t("正在请求模型并核对证据…" if mode == "model" else "正在核对本地证据…",
+                          "Appel au modèle et vérification…" if mode == "model" else "Vérification des preuves locales…")):
+            if mode == "model":
+                if backend is None:
+                    backend = ModelClient()
+                    st.session_state["chat_model_backend"] = backend
+                answer, session["snapshot"] = reply_model(
+                    question, request, outputs, language(), session["snapshot"],
+                    backend=backend, history=session["turns"], catalog=catalog)
+            else:
+                answer, session["snapshot"] = reply(question, request, outputs, language(), session["snapshot"])
         session["turns"] = (session["turns"] + [(question, answer)])[-20:]
     st.session_state["monthly_chat"] = session
     labels = {
@@ -52,12 +73,14 @@ def monthly_chat_view(outputs, request, chart):
         "gpu": t("Colab GPU 选择指标", "Indicateur sélectionné par le GPU Colab"),
         "gpu_abstained": t("GPU 弃答或选择不匹配", "Abstention ou choix GPU incohérent"),
         "gpu_unavailable": t("未取得可验证的 GPU 结果", "Résultat GPU non vérifié"),
+        "model": t("大模型自然对话", "Conversation avec le modèle"),
+        "model_error": t("大模型或证据核验未完成", "Modèle ou vérification indisponible"),
     }
     with history:
         if not session["turns"]:
-            st.subheader(t("想了解这个月的哪些变化？", "Que voulez-vous savoir sur ce mois ?"))
-            st.caption(t("试试「比较这个月的销售额」，再问「那客单价呢？」",
-                         "Essayez « Compare les ventes de ce mois », puis « Et le panier moyen ? »."))
+            st.subheader(t("有什么想了解的？", "Que souhaitez-vous savoir ?"))
+            st.caption(t("试试「帮我看看销售为什么变差了」「换成圣保罗六月呢？」「说得简单点」。对话中改范围不会修改 BI 筛选。",
+                         "Essayez « Qu’est-ce qui a changé ? », « Et São Paulo en juin ? », « Explique plus simplement ». Le dialogue ne modifie pas les filtres BI."))
         for i, (prompt, answer) in enumerate(session["turns"]):
             with st.chat_message("user"):
                 st.text(prompt)

@@ -6,9 +6,9 @@
 
 Dans la barre latérale, sélectionnez **中文** ou **Français** sous **语言 / Langue**. La traduction est locale, sans API ni LLM. Le choix reste dans la session Streamlit ; une nouvelle session démarre en chinois.
 
-切换语言会重新渲染页面；页面选择、日期、州和品类等筛选保持底层取值。已有分析结果不因语言变化重新运行。法语问题由有限词汇规则识别，不等于自由对话或机器翻译。
+切换语言会重新渲染页面；页面选择、日期、州和品类等筛选保持底层取值。已有分析结果不因语言变化重新运行。看板 AI 默认由 Colab Qwen2.5-7B-Instruct 理解中法自然提问与追问；命令行规则主管和看板规则基线仍使用有限词汇路由。
 
-Le changement relance l’affichage, conserve les valeurs des filtres et ne réexécute pas les analyses enregistrées. Les questions françaises utilisent des règles lexicales limitées, pas une conversation libre ni une traduction automatique.
+Le changement relance l’affichage, conserve les filtres et ne réexécute pas les analyses enregistrées. L’assistant utilise par défaut Qwen2.5-7B-Instruct sur Colab pour les questions et relances naturelles. Le superviseur de référence en ligne de commande et le mode de règles du tableau de bord conservent leur vocabulaire limité.
 
 ## 覆盖范围 / Périmètre
 
@@ -47,9 +47,9 @@ Le suivi complet prend en charge 30/60/90 jours. Les demandes hors périmètre r
 
 Ajoutez les nouvelles phrases au JSON et conservez tous les paramètres positionnels des modèles JSON. Ne calculez ni ne validez les preuves sur des données traduites. Les options restent canoniques et leur libellé passe par `format_func` ; le module Streamlit global n’est pas modifié.
 
-法语问题原文保留到 `run.json`，仅路由匹配使用规范化副本。默认后端仍为无大模型规则流程，双语功能不代表接入了云端 GPU 或 LLM。
+命令行规则问题原文保留到 `run.json`，仅路由匹配使用规范化副本。界面翻译不调用模型；AI 对话默认使用 GPU，会向 Colab 发送问题、近期对话及聚合证据，详见看板说明。
 
-La question française originale reste dans `run.json`. Seule une copie normalisée sert au routage. La localisation ne connecte ni GPU distant ni LLM.
+La question originale des workflows de règles reste dans `run.json`. La traduction de l’interface est locale ; l’assistant conversationnel utilise le GPU et transmet questions, dialogue récent et preuves agrégées à Colab.
 
 ## 验证 / Vérification
 

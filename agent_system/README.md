@@ -1,12 +1,12 @@
 # 六角色证据分析与月度销售诊断
 
-当前提供主管按问题分派、固定顺序对照和月度局部诊断三条路径。主管可按问题规则选择子Agent、安排依赖，并按返回证据追加有限背景补查。默认流程不使用大模型；本地 MCP 已接入月度 CrewAI 命令行；自由对话和真实模型端到端验收尚未完成。
+当前提供主管规则分派、固定顺序对照、月度局部诊断和看板自然对话。看板默认由 `conversation.py` 调用 Colab Qwen2.5-7B-Instruct，先理解问题并选择受限范围，再通过本地 MCP 取证并生成解释；`chat_backend.py` 仅请求常驻 HTTP API；`model_service.py` 单独管理服务启停和 SSH 转发，`model_api_server.py` 在 Colab 常驻，`colab_chat_runtime.py` 加载一次模型并负责推理。问题、近期对话和聚合证据会发送到 Colab。规则工作流默认仍不调用模型；六角色 CrewAI 与该对话后端的联合验收尚未完成。
 
 命令均从项目根目录执行。传统分析输入位于 `traditional_analysis/outputs`；本目录负责工作流、模型配置和运行产物。
 
 ## 主管按问题分派：无大模型规则路由
 
-看板“六角色分析”默认选择“主管按问题分派”，输入问题后点击运行。命令行示例：
+六角色规则分析保留在命令行；看板 AI 使用上方独立的自然对话路径。规则主管命令示例：
 
 ```bash
 agent_system/.venv/bin/python -m agent_system.cli --workflow supervised --question '30天客户复购率如何？'

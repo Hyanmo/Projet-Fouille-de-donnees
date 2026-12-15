@@ -41,18 +41,39 @@ dashboard/.venv/bin/python -m pip install -r dashboard/requirements.txt
 - 客户分析：在当前窗口RFM之后展示全局首购队列，选择30/60/90天随访，查看Wilson95%误差线、完整队列样本和明细导出。主图仅展示至少30名完整随访客户的月份；小样本月份另列表标注人数和复购率，完整明细保留展示说明，顶部汇总仍包含全部完整队列。项目完成度的汇总曲线使用相同门槛。
 - 配送与满意度：增加全局总体/州/品类与配送分层，比较差评率或延误率的区间，查看缺评量、两类分母和小样本提示。
 - 预测与异常：增加跨度/月份/星期误差、1–7天预测区间、测试覆盖与宽度、逐日测试、日历覆盖和州/品类异常筛查。
-- AI 对话：使用本地 MCP 做中法月度比较与追问，默认沿用 BI 的州、品类和筛选结束月，可在弹层中另选月份。可展开查看证据调用。
+- AI 对话：默认由 Colab T4 上的 Qwen2.5-7B-Instruct 理解中法自然语言并生成回答。可追问、要求简化解释，或直接指定月份、州和品类；临时范围显示在回答顶部，不修改 BI 筛选。支持月度销售、客户、评分配送和州/品类变化贡献，可展开查看 MCP 证据。规则基线留在选项中。
 - 六角色分析保留在命令行，见 [Agent 运行说明](../agent_system/README.md)，不再作为看板页面。
 
 统计计算来自 `traditional_analysis/olist_analysis/business_metrics.py`，无UI依赖。输入文件固定读取 `traditional_analysis/outputs`，不依赖启动时所在目录。缺少清洗表时页面提示；CSV修改时间变化会刷新缓存。看板不重新训练模型。
 
 销售额不含运费、不等于利润；M表示百万BRL。品类金额只累计匹配商品行，订单去重。评分、配送与复购的分母见页面说明。全局离线实验页面明确不随业务筛选变化。
 
-下单日期范围仅控制普通业务页面；右上角 AI 比较自然月，初始使用筛选范围的结束月，也可手动选月；沿用州和品类。默认不执行语言模型推理。若机器已配置 Colab CLI，可勾选 GPU 追问；每次符合范围的指标追问启动一个临时 T4，需等待运行时启动和模型下载。GPU 只读取受限提问和选项，不读取真实证据数值；运行失败时页面明确说明，不会把规则答复当成 GPU 结果。可通过 `OLIST_COLAB_CLI` 指定本机 CLI 的绝对路径。
+下单日期范围控制普通业务页面；AI 初始使用筛选结束月与上月比较，并沿用州和品类。模型先输出受限的范围计划，经目录验证后由本地 MCP 取证；模型再生成定性解释，Python 从证据直接构建带指标标签的数值表。模型不负责给数值指定标签。非法范围或模型自行报数不会作为成功分析显示，格式错误最多自动修正一次。模型解释的语义仍需评估，不把算术分解当因果。
+
+模型部署为 Colab 常驻 API：`model_service.py` 启动一次专用 T4、上传通用服务、加载一次模型，并建立加密 SSH 转发。本地 `chat_backend.ModelClient` 只向 `http://127.0.0.1:8011/v1/chat/completions` 发 HTTP 请求，不调用 Colab CLI、不创建运行时、不重新加载模型。按要求保持服务运行；切换页面、关闭对话或运行测试不会停止模型。
+
+从项目根目录执行（需已认证的 Colab CLI，可用 `OLIST_COLAB_CLI` 指定路径）：
+
+```bash
+dashboard/.venv/bin/python -m agent_system.model_service start
+dashboard/.venv/bin/python -m agent_system.model_service status
+# 仅恢复本地转发，不重启模型：
+dashboard/.venv/bin/python -m agent_system.model_service tunnel
+# 明确停止常驻服务、释放 GPU：
+dashboard/.venv/bin/python -m agent_system.model_service stop
+```
+
+健康状态区分 `loading`、`ready` 和 `error`；模型服务监听 Colab 的 `127.0.0.1:8000`，经一条持久 SSH 连接转发到本地，仅本机可访问，要求随机 Bearer 口令。口令保存在 Git 忽略的 `agent_system/outputs/chat_service/connection.json`，权限为 0600，不显示在界面或日志中。也可用环境变量 `OLIST_CHAT_BASE_URL`、`OLIST_CHAT_API_KEY`、`OLIST_CHAT_MODEL` 配置兼容 API。Colab 运行时结束后需重新启动服务；本地转发断开时可单独重连。
+
+权重使用 [Unsloth 发布的 Qwen2.5-7B-Instruct NF4 预量化版本](https://huggingface.co/unsloth/Qwen2.5-7B-Instruct-bnb-4bit)，仅加载 safetensors，不执行远程模型代码。T4 使用 FP16 计算，模型全部放在 GPU。问题、最多六轮近期对话、州/品类目录及聚合统计会发给 API；原始订单、客户标识和评论不发送。会话历史仅保存在当前 Streamlit 会话中；切换 BI 范围或对话方式会重开对话。API 失败时明确显示状态，不静默切换规则。
 
 客户、配送页面保留随顶部条件变化的业务统计；新增补强区块为已保存的全局离线结果，单独显示来源时间窗，区块内控件仅筛选该离线结果。顶部条件无订单时，仍可查看这两个页面的全局补强区块。
 
-真实 GPU 验收（可选，不计入普通测试）：先准备本地 Olist 数据和 Colab CLI，再从项目根目录执行 `.venv/bin/python -m dashboard.tests.gpu_acceptance`。测试通过 Streamlit 分别跑中法对话，会启动两次临时 T4；仅发送受限提问和指标选项，验证本地 MCP、真实 GPU 和拒答记录，不把本地规则当 GPU 验收。
+真实 GPU 验收（可选，不计入普通测试）：先准备本地 Olist 数据，并确认常驻模型 API 状态为 ready，再执行 `dashboard/.venv/bin/python -m dashboard.tests.gpu_acceptance`。测试从 Streamlit 实际入口运行问候、中文口语取证、上下文追问、法语换州及利润边界，使用同一个常驻 T4，核对验收前后模型加载次数不变；不会启停服务。记录保存到 `outputs/validation/conversational-model.json`；普通测试用模型替身验证接口与真实 MCP，不冒充 GPU 验收。
+
+## 阶段性已知问题
+
+当前通过的是固定验收样例，尚未覆盖所有自然语言提问。2026-12-16 用户截图中，「2018-10的销售额与上月对比」仍返回范围或解释校验失败；普通对话也可能重复追问页面已有的月份。该问题已记录，根因尚未定位，后续需分别检查尾部月份覆盖、范围解析、解释校验和错误提示。本次先提交现有开发，不把这些情况标记为已解决。
 
 ## MCP 能读写什么
 

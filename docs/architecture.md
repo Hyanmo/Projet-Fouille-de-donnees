@@ -17,10 +17,10 @@ Streamlit → CrewAI (superviseur + spécialistes) → client MCP → serveur MC
          ← réponse sourcée, graphique et trace ← modèle sur Colab GPU (interprétation)
 ```
 
-当前：规则主管与统计看板可运行；月度 CrewAI 命令行已接通真实 MCP，由应用先读取一份一致的快照，再向各角色分发只读证据；自由对话和 GPU 端到端验收尚未完成。
-État : tableau de bord et superviseur à règles exécutables ; le diagnostic mensuel CrewAI en ligne de commande lit un instantané cohérent via MCP puis distribue les preuves en lecture seule. La conversation libre et la validation GPU de bout en bout restent à livrer.
+当前：看板默认采用 `Streamlit → Qwen 范围计划 → 参数目录验证 → 本地 MCP → Qwen 解释 → Python 证据数值表` 的自然对话路径。Qwen2.5-7B-Instruct 在专用 Colab T4 以四位量化运行；模型接收问题、近期对话和聚合事实，不接收原始订单、客户 ID 或评论。模型由 Colab 常驻 HTTP 服务加载一次，本地 `ModelClient` 只调用 API，经持久 SSH 转发连接，不为每轮对话启动 CLI/脚本或下载模型；服务由独立管理命令显式启停。该路径不是六角色 CrewAI；六角色命令行的真实 GPU 联合验收仍未完成。规则主管和固定句式对话保留为显式对照。
+État : le dialogue suit `Streamlit → plan Qwen → validation du périmètre → MCP local → explication Qwen → tableau chiffré Python`. Qwen2.5-7B-Instruct, quantifié sur quatre bits, reçoit questions, dialogue récent et agrégats sur un T4 dédié. Le modèle reste chargé dans un serveur HTTP résident ; le client local appelle uniquement son API via un tunnel SSH persistant. Le démarrage et l’arrêt sont gérés séparément du dialogue. Les commandes brutes, identifiants clients et avis ne sont pas transmis. Ce parcours reste distinct de CrewAI à six rôles, dont la validation GPU reste à réaliser.
 
-独立 Colab GPU 测试只发送合成场景。模型从可用证据代号中选一项或拒答，程序负责中法术语、金额和非因果限制。缺失证据或范围不符时程序直接拒答，不调用模型。测试单独记录模型通过率，程序拒答不算作模型通过。这不是 CrewAI 或看板 GPU 端到端验收。
+下面的旧指标选择测试只发送合成场景，保留作对照；当前看板自然对话的实际 GPU 验收入口为 `dashboard/.venv/bin/python -m dashboard.tests.gpu_acceptance`，记录问候、中文取证与指代追问、法语换州及利润边界。普通自动测试使用模型替身，不计为真实模型验收。
 Le test Colab indépendant utilise uniquement des scénarios synthétiques. Le modèle sélectionne un identifiant de preuve ou s’abstient ; Python affiche les termes, les montants et la limite de causalité dans les deux langues. En cas de preuves manquantes ou de périmètre incompatible, le programme s’abstient sans appeler le modèle. Ces refus sont comptés séparément des réponses du modèle. Ce test ne valide ni CrewAI ni Streamlit de bout en bout.
 
 ```bash
@@ -36,6 +36,6 @@ colab run --gpu T4 --timeout 180 agent_system/grounded_reply.py
 .venv/bin/python -m agent_system.mcp_client --role customer cohorts --args '{"horizon_days":30}'
 ```
 
-命令启动由应用绑定角色的本地标准输入输出进程，实际发送握手、发现和调用请求；不监听端口、只读取聚合证据并返回引用和真实调用轨迹。路径由本地操作员指定，不是模型工具参数。编排器内部的任务依赖和报告审查仍保留在应用端。中法看板目前继续使用原有规则路径，不声称已使用 MCP。
+命令启动由应用绑定角色的本地标准输入输出进程，实际发送握手、发现和调用请求；不监听端口、只读取聚合证据并返回引用和真实调用轨迹。路径由本地操作员指定，不是模型工具参数。编排器内部的任务依赖和报告审查仍保留在应用端；看板月度对话也通过此 MCP 获取经核验证据。
 
-La commande démarre un processus local stdio lié à un rôle : initialisation, découverte et appel réels, sans port réseau. Les outils ne retournent que des agrégats vérifiés et des références. Le choix du dossier relève de l’opérateur local, pas du modèle. La coordination des tâches et la validation du rapport restent dans l’application. Le tableau de bord utilise encore son parcours de référence.
+La commande démarre un processus local stdio lié à un rôle : initialisation, découverte et appels réels, sans port réseau. Les outils retournent des agrégats vérifiés et des références. Le choix du dossier relève de l’opérateur, pas du modèle. Le dialogue mensuel du tableau de bord utilise aussi ce MCP.

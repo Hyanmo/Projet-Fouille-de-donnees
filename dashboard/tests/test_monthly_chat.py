@@ -1,5 +1,7 @@
 from pathlib import Path
 import unittest
+import json
+from unittest.mock import Mock
 
 from streamlit.testing.v1 import AppTest
 from agent_system.monthly_chat import route
@@ -8,6 +10,33 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class MonthlyChatTests(unittest.TestCase):
+    @unittest.skipUnless((ROOT / "traditional_analysis/outputs/orders_prepared.csv").exists(),
+                         "Requires generated Olist data")
+    def test_default_model_mode_and_natural_scope_with_real_mcp(self):
+        app = AppTest.from_file(str(ROOT / "dashboard/app.py"), default_timeout=45).run()
+        app.button(key="bi_assistant").click().run()
+        self.assertEqual(app.selectbox(key="assistant_backend").value, "model")
+        backend = Mock(transport="http", trace=dict(model="test-double", device="test"))
+        backend.generate.side_effect = [
+            json.dumps(dict(action="monthly", scope=dict(month="2018-06", states=["SP"], categories=[]))),
+            "overview",
+            json.dumps(dict(text="本月销售额下降。")),
+            json.dumps(dict(action="chat", message="当然，我可以讲得更直白一些。")),
+        ]
+        app.session_state["chat_model_backend"] = backend
+        app.chat_input(key="monthly_chat_question").set_value("帮我看看六月圣保罗卖得咋样").run()
+        self.assertFalse(app.exception, [e.message for e in app.exception])
+        first = app.session_state["monthly_chat"]["turns"][-1][1]
+        self.assertEqual(first["source"], "model")
+        self.assertIn("-84,031.42", first["text"])
+        self.assertEqual(first["mcp"]["calls"][0]["parameters"]["states"], ["SP"])
+        self.assertEqual(app.multiselect(key="states").value, [])
+        app.chat_input(key="monthly_chat_question").set_value("讲得简单点").run()
+        self.assertFalse(app.exception)
+        messages = backend.generate.call_args.args[0]
+        self.assertIn("帮我看看六月圣保罗", messages[1]["content"])
+        self.assertEqual(len(app.session_state["monthly_chat"]["turns"]), 2)
+
     def test_strict_scope_and_unsupported_metrics(self):
         for question, intent in [
             ("比较这个月的销售额", "summary"), ("Compare les ventes de ce mois", "summary"),
@@ -37,6 +66,7 @@ class MonthlyChatTests(unittest.TestCase):
                 self.assertEqual(len(app.metric), 4)
                 self.assertFalse(app.chat_input)
                 app.button(key="bi_assistant").click().run()
+                app.selectbox(key="assistant_backend").select("rules").run()
                 app.selectbox(key="diagnosis_month").select("2018-06").run()
                 self.assertFalse(app.exception)
                 app.chat_input(key="monthly_chat_question").set_value(initial).run()
