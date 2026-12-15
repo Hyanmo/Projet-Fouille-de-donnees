@@ -228,18 +228,40 @@ def _render_french(e, modeled):
     return '\n\n'.join(lines)
 
 
-def run_reference(outputs, request, language="zh"):
-    started=time.perf_counter()
-    trace=[]
-    stamp=time.perf_counter()
+def _verified_inputs(outputs):
     names = ('orders_prepared.csv', 'items_prepared.csv')
     def fingerprints():
         return [{'file': name, 'sha256': hashlib.sha256((Path(outputs)/name).read_bytes()).hexdigest()}
                 for name in names]
     sources = fingerprints()
-    orders,items=load_dashboard_data(outputs)
+    orders, items = load_dashboard_data(outputs)
     if sources != fingerprints():
         raise ValueError('读取期间月度分析来源文件发生变化，请重试')
+    return orders, items, sources
+
+
+def monthly_coverage(outputs, request):
+    """Count calendar days with observations, separately from qualifying sales."""
+    orders, items, sources = _verified_inputs(outputs)
+    current = pd.Period(request.month, freq='M')
+    rows = {}
+    for key, period in (('previous', current - 1), ('current', current)):
+        start, end = period.start_time, period.end_time.normalize()
+        all_rows = orders.loc[orders.purchase_date.between(start, end)]
+        qualified, _ = select_data(orders, items, start, end, request.states, request.categories)
+        rows[key] = dict(month=str(period), calendar_days=period.days_in_month,
+                         source_record_days=int(all_rows.purchase_date.dt.normalize().nunique()),
+                         scoped_sales_days=int(qualified.purchase_date.dt.normalize().nunique()),
+                         scoped_orders=len(qualified))
+    return dict(fact_id='quality.monthly_coverage', request=clean_json(asdict(request)),
+                sources=sources, periods=rows)
+
+
+def run_reference(outputs, request, language="zh"):
+    started=time.perf_counter()
+    trace=[]
+    stamp=time.perf_counter()
+    orders, items, sources = _verified_inputs(outputs)
     trace.append({'step':'load_dashboard_data','status':'passed','seconds':time.perf_counter()-stamp})
     stamp=time.perf_counter()
     evidence=build_evidence(orders,items,request)

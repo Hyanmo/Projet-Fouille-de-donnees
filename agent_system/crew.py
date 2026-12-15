@@ -133,7 +133,7 @@ def run_monthly_crew(request, outputs=ANALYSIS_OUTPUTS, *, llm=None, language="z
     """Synchronous CLI entry: obtain trusted MCP evidence, then run all six roles."""
     started=time.perf_counter()
     llm = configured_llm() if llm is None else llm
-    evidence, mcp_trace = asyncio.run(monthly_evidence(request, outputs))
+    evidence, mcp_trace = asyncio.run(monthly_evidence(request, outputs, supervisor_review=True))
     crew,agents=build_crew(evidence,llm,language)
     output=crew.kickoff()
     missing = [key for key, agent in agents.items() if not agent.tools[0]._audit]
@@ -147,7 +147,28 @@ def run_monthly_crew(request, outputs=ANALYSIS_OUTPUTS, *, llm=None, language="z
         'fr': ('Interprétation CrewAI (chiffres ci-dessus)', 'Recommandations',
                'Limites de l’interprétation', 'preuves'),
     }[language]
-    lines = [render_reference_report(evidence, language, modeled=True), '# ' + titles[0]]
+    lines = [render_reference_report(evidence, language, modeled=True)]
+    coverage = evidence['facts'].get('quality.monthly_coverage')
+    if coverage:
+        zh = language == 'zh'
+        reasons = mcp_trace['supervisor_review']['reasons']
+        lines.append('## 主管补查' if zh else '## Contrôle complémentaire du superviseur')
+        if 'monthly_daily_direction_mismatch' in reasons:
+            lines.append('月度总额与日均销售额的变化方向不同，应分别解读。' if zh else
+                         'Le total mensuel et la moyenne quotidienne évoluent différemment ; interprétez-les séparément.')
+        if 'coverage_or_sparse_orders' in reasons:
+            lines.append('月度覆盖或有效订单不足，不能把尾部零值当作销售崩跌。' if zh else
+                         'La couverture ou le nombre de commandes est insuffisant ; un zéro en fin de fenêtre ne prouve pas un effondrement.')
+        for row in (coverage['previous'], coverage['current']):
+            month, source, scoped, days = (row[k] for k in (
+                'month', 'source_record_days', 'scoped_sales_days', 'calendar_days'))
+            lines.append(f'{month}: {scoped}/{days} 日范围内有有效销售；全部源表 {source}/{days} 日有订单记录。'
+                         if zh else
+                         f'{month}: {scoped}/{days} jours avec ventes admissibles dans le périmètre ; '
+                         f'{source}/{days} jours avec commande dans la source entière.')
+        lines.append('无销售记录不等于缺数或停业。' if zh else
+                     'Une journée sans vente enregistrée ne prouve ni données manquantes ni fermeture.')
+    lines.append('# ' + titles[0])
     def add(finding):
         lines.append(f"- {finding.text} [{titles[3]} : {', '.join(finding.evidence_refs)}]")
     for finding in report.findings:

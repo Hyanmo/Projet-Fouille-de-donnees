@@ -8,12 +8,12 @@ from mcp.types import ToolAnnotations
 
 from .analysis_tools import AnalysisTools, PERMISSIONS
 from .paths import ANALYSIS_OUTPUTS
-from .diagnosis import DiagnosisRequest, run_reference
+from .diagnosis import DiagnosisRequest, monthly_coverage, run_reference
 
 # Upstream context and the final audit belong to the orchestrator, not MCP.
 ROLES = tuple(PERMISSIONS)
 MCP_TOOLS = {role: names - {"upstream", "audit"} for role, names in PERMISSIONS.items()}
-MCP_TOOLS["supervisor"].add("monthly_diagnosis")
+MCP_TOOLS["supervisor"].update({"monthly_diagnosis", "monthly_coverage"})
 READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False,
                             idempotentHint=True, openWorldHint=False)
 
@@ -45,6 +45,12 @@ def build_server(role: str, outputs: Path = ANALYSIS_OUTPUTS) -> FastMCP:
             """Compute aggregate facts for adjacent months within the exact requested filters."""
             request = DiagnosisRequest(month, tuple(states or ()), tuple(categories or ()))
             return {"fact_id": "diagnosis.monthly", "evidence": run_reference(outputs, request)["evidence"]}
+
+        @server.tool(name="monthly_coverage", annotations=READ_ONLY, structured_output=True)
+        def coverage(month: str, states: list[str] | None = None,
+                     categories: list[str] | None = None) -> dict[str, Any]:
+            """Check observed calendar days and days with qualifying sales in the same scope."""
+            return monthly_coverage(outputs, DiagnosisRequest(month, tuple(states or ()), tuple(categories or ())))
 
     if role == "data":
         @server.tool(annotations=READ_ONLY, structured_output=True)

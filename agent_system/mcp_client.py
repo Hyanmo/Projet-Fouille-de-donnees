@@ -76,27 +76,68 @@ async def open_evidence_mcp(role: str, outputs: Path = ANALYSIS_OUTPUTS):
             yield EvidenceMCP(session, role, response.tools, initialized.protocolVersion)
 
 
-async def monthly_evidence(request: DiagnosisRequest, outputs: Path = ANALYSIS_OUTPUTS):
-    """Fetch one coherent snapshot before any model task. Never fall back silently."""
+def _followup_reasons(evidence):
+    facts = evidence["facts"]
+    daily = facts["sales.current_daily_brl"] - facts["sales.previous_daily_brl"]
+    daily_direction = "decline" if daily < -.005 else "increase" if daily > .005 else "unchanged"
+    reasons = []
+    if evidence["warnings"]:
+        reasons.append("coverage_or_sparse_orders")
+    if daily_direction != evidence["direction"]:
+        reasons.append("monthly_daily_direction_mismatch")
+    return reasons
+
+
+def _validate_coverage(coverage, evidence, params):
+    if (coverage["fact_id"] != "quality.monthly_coverage" or coverage["request"] != params
+            or coverage["sources"] != evidence["sources"]):
+        raise ValueError("追加检查的范围或来源不一致")
+    rows = coverage["periods"]
+    if set(rows) != {"previous", "current"}:
+        raise ValueError("追加检查时间不一致")
+    for period, row in rows.items():
+        days, source, scoped, orders = (row[k] for k in (
+            "calendar_days", "source_record_days", "scoped_sales_days", "scoped_orders"))
+        if (row["month"] != evidence["periods"][period]
+                or days != evidence["periods"][f"{period}_days"]
+                or orders != evidence["facts"][f"sales.{period}_orders"]
+                or any(type(value) is not int for value in (days, source, scoped, orders))
+                or not 0 <= scoped <= min(source, orders)
+                or not source <= days):
+            raise ValueError("追加检查与原证据不一致")
+    return rows
+
+
+async def monthly_evidence(request: DiagnosisRequest, outputs: Path = ANALYSIS_OUTPUTS, *,
+                           supervisor_review=False):
+    """Fetch one coherent snapshot; optionally run one targeted supervisor check."""
     params = {"month": request.month, "states": list(request.states),
               "categories": list(request.categories)}
     try:
         async with open_evidence_mcp("supervisor", outputs) as client:
             response = await client.call("monthly_diagnosis", **params)
+            evidence = response["evidence"]
+            if (response["fact_id"] != "diagnosis.monthly" or evidence["request"] != params
+                    or evidence["periods"]["current"] != request.month
+                    or evidence["validation"] != validate_evidence(evidence)):
+                raise ValueError("返回的范围或校验结果不匹配")
+            review = None
+            if supervisor_review:
+                reasons = _followup_reasons(evidence)
+                review = {"source": "supervisor_policy", "reasons": reasons, "status": "not_needed"}
+                if reasons:
+                    additional = await client.call("monthly_coverage", **params)
+                    rows = _validate_coverage(additional, evidence, params)
+                    evidence["facts"]["quality.monthly_coverage"] = rows
+                    review.update(status="verified", evidence_ref=additional["fact_id"])
             metadata = {"protocol": client.protocol, "calls": list(client.trace)}
+            if review is not None:
+                metadata["supervisor_review"] = review
     except Exception as exc:
         # stdio's task group can wrap the original protocol error in an ExceptionGroup.
         while isinstance(exc, BaseExceptionGroup) and len(exc.exceptions) == 1:
             exc = exc.exceptions[0]
-        raise EvidenceMCPError(f"月度诊断 MCP 未取得证据：{exc}") from exc
-    try:
-        evidence = response["evidence"]
-        if (response["fact_id"] != "diagnosis.monthly" or evidence["request"] != params
-                or evidence["periods"]["current"] != request.month
-                or evidence["validation"] != validate_evidence(evidence)):
-            raise ValueError("返回的范围或校验结果不匹配")
-    except (KeyError, TypeError, ValueError) as exc:
-        raise EvidenceMCPError(f"月度诊断 MCP 证据校验失败：{exc}") from exc
+        raise EvidenceMCPError(f"月度诊断 MCP 未取得一致证据：{exc}") from exc
     return evidence, metadata
 
 

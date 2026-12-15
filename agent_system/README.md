@@ -147,3 +147,5 @@ agent_system/.venv/bin/python -m unittest discover -s agent_system/tests -p test
 ## 全局分析证据导出
 
 运行 `agent_system/.venv/bin/python -m agent_system.export_evidence`，读取9份传统结果表，输出到 `agent_system/outputs/analysis_evidence.json`。该快照包含原始结果、口径与来源校验；结果更新后重新导出。模型窗口改变时同步更新导出脚本中的元信息契约。
+
+月度 CrewAI 运行入口先由本地主管规则核对证据。若有覆盖警告，或月度总额与日均销售额方向不同，会在同一个只读 MCP 会话里追加一次同范围的日历核对。结果区分「源表有记录的日数」与「所选范围有有效销售的日数」，不把零记录直接当作缺失或停业。追加检查只能用同一批源文件，并须和首轮订单数对得上；在 `run.json` 的 `mcp_trace.supervisor_review` 可查触发条件。该触发规则不是模型调用；看板的 Colab GPU 追问与六角色模型路径仍分开运行。

@@ -96,6 +96,19 @@ class CrewStructureTests(unittest.TestCase):
                     self.assertIn(prose, result['report'])
                     self.assertEqual(result['mcp_trace']['calls'][0]['evidence_ref'], 'diagnosis.monthly')
 
+    def test_supervisor_followup_is_available_to_crew_when_needed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            outputs = Path(directory)
+            write_diagnosis_fixture(outputs)
+            # July → August has no current eligible orders.
+            result = run_monthly_crew(DiagnosisRequest("2018-08"), outputs,
+                                      llm=ScriptedLLM("fr"), language="fr")
+            self.assertEqual(len(result["tasks"]), 7)
+            self.assertEqual(result["mcp_trace"]["supervisor_review"]["evidence_ref"],
+                             "quality.monthly_coverage")
+            self.assertIn("2018-08: 0/31", result["report"])
+            self.assertIn("ne prouve ni données manquantes ni fermeture", result["report"])
+
     def test_model_prose_rejects_digits_and_wrong_script(self):
         for text, language in [('Les ventes ont perdu 20 BRL.', 'fr'), ('销售下降。', 'fr'),
                                ('Les ventes baissent.', 'zh')]:
