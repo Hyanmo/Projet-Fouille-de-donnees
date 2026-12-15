@@ -102,7 +102,7 @@ agent_system/.venv/bin/python -m agent_system.cli --month 2018-06 --state SP --c
 | 客户对照 | 客户分析师 | 客户数与窗口内复购 | 客户结构观察与局限 |
 | 满意度对照 | 满意度分析师 | 评分、延误率与分母 | 描述性关联与局限 |
 | 建议整理 | 商业策略师 | 前三个分析师输出与证据 | 带依据、假设和验证方向的建议 |
-| 最终审阅 | 主管 | 所有任务输出与完整事实 | `FinalReport`结构化解释 |
+| 最终审阅 | 主管 | 所有任务输出与完整事实 | `FinalSelection` 论断 ID；本地输出表述和引用 |
 
 采用 `Process.sequential`，通过显式 `Task.context` 传递依赖。六个角色使用相同显式模型，不启用自主委派。月度入口首先通过真实的本地 MCP 标准输入输出连接取得同一份经核验的月度快照。六个角色再通过 `get_bound_evidence` 读取按角色切分的只读证据；模型不能改月份、筛选条件、角色、数据路径或工具权限。`run.json` 分别记录真正的 MCP 调用 `mcp_trace` 与 CrewAI 角色取数 `tool_trace`。
 
@@ -149,3 +149,5 @@ agent_system/.venv/bin/python -m unittest discover -s agent_system/tests -p test
 运行 `agent_system/.venv/bin/python -m agent_system.export_evidence`，读取9份传统结果表，输出到 `agent_system/outputs/analysis_evidence.json`。该快照包含原始结果、口径与来源校验；结果更新后重新导出。模型窗口改变时同步更新导出脚本中的元信息契约。
 
 月度 CrewAI 运行入口先由本地主管规则核对证据。若有覆盖警告，或月度总额与日均销售额方向不同，会在同一个只读 MCP 会话里追加一次同范围的日历核对。结果区分「源表有记录的日数」与「所选范围有有效销售的日数」，不把零记录直接当作缺失或停业。追加检查只能用同一批源文件，并须和首轮订单数对得上；在 `run.json` 的 `mcp_trace.supervisor_review` 可查触发条件。该触发规则不是模型调用；看板的 Colab GPU 追问与六角色模型路径仍分开运行。
+
+六角色月度模式的终审不发布任意模型文本。主管从本次 MCP 证据支持的论断中选择一到三项 ID，程序拒绝未知、重复或超范围 ID。覆盖警告下只允许选择覆盖限制；数字、证据引用、中法表述和下一步核对建议全部由本地 Python 生成。各角色原始输出仍保存在本地执行记录中，供排查，不当作已核实结论。

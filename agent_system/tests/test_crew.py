@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+import pandas as pd
 from test_diagnosis import fixture, write_diagnosis_fixture
 from agent_system.diagnosis import DiagnosisRequest,build_evidence
 
@@ -12,7 +13,8 @@ os.environ.setdefault('OTEL_SDK_DISABLED','true')
 os.environ.setdefault('CREWAI_TRACING_ENABLED','false')
 AVAILABLE=importlib.util.find_spec('crewai') is not None
 if AVAILABLE:
-    from agent_system.crew import build_crew,check_report,configured_llm,run_monthly_crew
+    from agent_system.crew import build_crew,configured_llm,run_monthly_crew
+    from agent_system.crew_findings import check_selection, render_selection, review_catalog
     from crewai import BaseLLM,Process
 
     class ConstructionOnlyLLM(BaseLLM):
@@ -36,18 +38,19 @@ if AVAILABLE:
             if not any(row.get('role') == 'assistant' and
                        'Action: get_bound_evidence' in row.get('content', '') for row in messages):
                 return 'Thought: I need the evidence.\nAction: get_bound_evidence\nAction Input: {}'
-            answer = json.dumps({
-                'direction': 'decline',
-                'findings': [{'text': '销售额下降。' if self.language == 'zh' else 'Les ventes sont en baisse.', 'evidence_refs': ['sales.change_brl']}],
-                'limitations': ['比较不证明因果。' if self.language == 'zh' else 'Ce constat ne prouve pas une cause.'],
-            }, ensure_ascii=False)
+            text = " ".join(row.get("content", "") for row in messages)
+            key = "coverage_limit" if "coverage_limit" in text else "sales_total"
+            answer = json.dumps({"finding_ids": [key]})
             return answer if kwargs.get('response_model') else 'Final Answer: ' + answer
+
 
 
 @unittest.skipUnless(AVAILABLE,'Run in agent_system/.venv to validate real CrewAI objects')
 class CrewStructureTests(unittest.TestCase):
     def setUp(self):
-        self.e=build_evidence(*fixture(),DiagnosisRequest('2018-06'))
+        orders, items = fixture()
+        earlier = orders.iloc[[0]].assign(order_id="e", purchase_date=pd.Timestamp("2018-04-30"))
+        self.e=build_evidence(pd.concat([orders, earlier], ignore_index=True), items, DiagnosisRequest("2018-06"))
 
     def test_six_roles_seven_tasks_and_explicit_dependencies(self):
         crew,agents=build_crew(self.e,ConstructionOnlyLLM())
@@ -69,23 +72,34 @@ class CrewStructureTests(unittest.TestCase):
         self.assertEqual(payload['facts']['customers.current'],1)
         self.assertNotIn('sales.change_brl',payload['facts'])
 
-    def test_final_report_requires_correct_direction_and_real_refs(self):
-        r={'direction':'decline','findings':[{'text':'销售下降主要体现在订单减少和客单价降低。','evidence_refs':['sales.change_brl']}],
-           'recommendations':[],'limitations':['算术分解不是因果分析']}
-        check_report(r,self.e)
-        r['direction']='increase'
-        with self.assertRaises(ValueError):
-            check_report(r,self.e)
-        r['direction']='decline'
-        r['findings'][0]['evidence_refs']=['nonexistent']
-        with self.assertRaises(ValueError):
-            check_report(r,self.e)
+    def test_final_review_rejects_unavailable_or_duplicate_ids_and_extra_fields(self):
+        catalog = review_catalog(self.e, "fr")
+        self.assertIn("sales_total", catalog)
+        self.assertNotIn("ratings_descriptive", catalog)
+        for packet in (
+            {"finding_ids": ["sales_total", "sales_total"]},
+            {"finding_ids": ["lost_existing_customers"]},
+            {"finding_ids": ["ratings_descriptive"]},
+            {"finding_ids": []},
+            {"finding_ids": ["repeat_descriptive"], "text": "La baisse est due à une perte de clients."},
+        ):
+            with self.subTest(packet=packet), self.assertRaises(ValueError):
+                check_selection(packet, catalog)
+        report = render_selection({"finding_ids": ["repeat_descriptive"]}, self.e, "fr")
+        self.assertEqual(report["findings"][0]["evidence_refs"],
+                         ["customers.previous_repeat_rate", "customers.current_repeat_rate"])
+        self.assertIn("pas une mesure de rétention", report["findings"][0]["text"])
+        self.assertEqual(len(report["recommendations"]), 1)
 
     def test_real_kickoff_with_scripted_model_consumes_mcp_evidence(self):
         with tempfile.TemporaryDirectory() as directory:
             outputs = Path(directory)
             write_diagnosis_fixture(outputs)
-            for lang, number, prose in [('zh', '150.00', '销售额下降'), ('fr', '150,00', 'ventes sont en baisse')]:
+            orders_path = outputs / "orders_prepared.csv"
+            orders = pd.read_csv(orders_path)
+            earlier = orders.iloc[[0]].assign(order_id="e", purchase_date="2018-04-30")
+            pd.concat([orders, earlier], ignore_index=True).to_csv(orders_path, index=False)
+            for lang, number, prose in [('zh', '150.00', '销售额下降'), ('fr', '150,00', 'Ventes en baisse')]:
                 with self.subTest(language=lang):
                     result = run_monthly_crew(DiagnosisRequest('2018-06'), outputs,
                                               llm=ScriptedLLM(lang), language=lang)
@@ -109,15 +123,12 @@ class CrewStructureTests(unittest.TestCase):
             self.assertIn("2018-08: 0/31", result["report"])
             self.assertIn("ne prouve ni données manquantes ni fermeture", result["report"])
 
-    def test_model_prose_rejects_digits_and_wrong_script(self):
-        for text, language in [('Les ventes ont perdu 20 BRL.', 'fr'), ('销售下降。', 'fr'),
-                               ('Les ventes baissent.', 'zh')]:
-            with self.subTest(text=text):
-                with self.assertRaises(ValueError):
-                    check_report({'direction': 'decline',
-                                  'findings': [{'text': text, 'evidence_refs': ['sales.change_brl']}],
-                                  'limitations': ['不能证明原因。']},
-                                 self.e, language)
+    def test_partial_month_allows_coverage_only(self):
+        incomplete = build_evidence(*fixture(), DiagnosisRequest("2018-08"))
+        catalog = review_catalog(incomplete, "zh")
+        self.assertEqual(set(catalog), {"coverage_limit"})
+        with self.assertRaises(ValueError):
+            render_selection({"finding_ids": ["sales_total"]}, incomplete, "zh")
 
     def test_missing_model_configuration_fails_without_call(self):
         from unittest.mock import patch

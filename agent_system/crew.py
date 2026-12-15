@@ -5,7 +5,7 @@ import os
 import time
 from pathlib import Path
 from typing import Type
-from pydantic import BaseModel, Field, PrivateAttr
+from pydantic import BaseModel, PrivateAttr
 os.environ.setdefault('OTEL_SDK_DISABLED', 'true')
 os.environ.setdefault('CREWAI_TRACING_ENABLED', 'false')
 os.environ.setdefault('ANONYMIZED_TELEMETRY', 'False')
@@ -14,7 +14,7 @@ from crewai import Agent, Crew, LLM, Process, Task
 from crewai.tools import BaseTool
 from .diagnosis import render_reference_report, validate_evidence
 from .roles import ROLES
-from .grounded_reply import validate_explanation
+from .crew_findings import FinalSelection, check_selection, render_selection, review_catalog
 from .mcp_client import monthly_evidence
 from .paths import ANALYSIS_OUTPUTS
 
@@ -39,31 +39,6 @@ class EvidenceTool(BaseTool):
     def _run(self):
         self._audit.append({'tool':self.name,'role':self._role,'status':'returned_bound_evidence','monotonic_time':time.perf_counter()})
         return self._payload
-
-class Finding(BaseModel):
-    text: str = Field(description='Explanation in the requested language, without digits; Python renders values')
-    evidence_refs: list[str] = Field(min_length=1, description='支持该解释的facts字段ID')
-
-class FinalReport(BaseModel):
-    direction: str = Field(description='decline/increase/unchanged，必须与证据完全一致')
-    findings: list[Finding] = Field(min_length=1)
-    recommendations: list[Finding] = Field(default_factory=list)
-    limitations: list[str] = Field(min_length=1)
-
-
-def check_report(report, evidence, language="zh"):
-    report=FinalReport.model_validate(report)
-    if report.direction != evidence['direction']:
-        raise ValueError('下降前提与确定性计算不一致')
-    for finding in report.findings+report.recommendations:
-        validate_explanation(finding.text, language)
-        unknown=set(finding.evidence_refs)-set(evidence['facts'])
-        if unknown:
-            raise ValueError(f'不存在的证据引用：{sorted(unknown)}')
-    for item in report.limitations:
-        validate_explanation(item, language)
-    return report
-
 
 def build_crew(evidence, llm, language="zh"):
     """Construct only. Explicit llm prevents CrewAI selecting an implicit provider."""
@@ -99,17 +74,24 @@ def build_crew(evidence, llm, language="zh"):
     customer=add('customer','对比两期客户数、窗口内复购率。不能声称已计算留存队列、流失概率、新客获取或客户终身价值。',[data,sales])
     satisfaction=add('satisfaction','比较评分和有效配送延误率，列出各自分母。说明这些同期关联不能证明导致销售变化；未做文本推理。',[data,sales])
     strategy=add('strategy','综合分析结果，提出少量可验证的行动建议。每条必须有证据依据、未知假设和验证方向；不承诺收益或利润。',[sales,customer,satisfaction])
+    catalog = review_catalog(evidence, language)
+    review_options = {key: value["text"] for key, value in catalog.items()}
+
     def guardrail(output):
         try:
             if output.pydantic is None:
-                raise ValueError('必须返回FinalReport结构化结果')
-            check_report(output.pydantic,evidence,language)
-            return True,output
+                raise ValueError("Expected FinalSelection")
+            check_selection(output.pydantic, catalog)
+            return True, output
         except (ValueError,TypeError) as exc:
             return False,str(exc)
-    tasks.append(Task(description='审阅上游分析并输出FinalReport。direction必须匹配证据；每条发现或建议引用真实facts键。text不写阿拉伯数字，具体数值由应用从事实表渲染。保留覆盖和因果限制。不要把建议称为已验证原因。'+language_rule,
-        expected_output='FinalReport结构：direction、findings、recommendations、limitations。',
-        output_pydantic=FinalReport,guardrail=guardrail,guardrail_max_retries=1,
+
+    tasks.append(Task(
+        description="审阅六角色的分析，仅从同一请求的已验证论断中选择最相关的一到三项。"
+                    "不要复制上游文本或添加任何新结论。 Choose only IDs from the verified catalogue: "
+                    + json.dumps(review_options, ensure_ascii=False),
+        expected_output='Return only JSON: {"finding_ids":["one_allowed_id"]}. No prose.',
+        output_pydantic=FinalSelection, guardrail=guardrail, guardrail_max_retries=1,
         agent=agents['supervisor'],context=[data,sales,customer,satisfaction,strategy]))
     return Crew(agents=list(agents.values()),tasks=tasks,process=Process.sequential,
                 memory=False,cache=False,tracing=False,verbose=False),agents
@@ -141,11 +123,10 @@ def run_monthly_crew(request, outputs=ANALYSIS_OUTPUTS, *, llm=None, language="z
         raise ValueError(f'角色未读取本次证据：{", ".join(missing)}')
     if output.pydantic is None:
         raise ValueError('Crew未返回可验证的结构化结果')
-    report=check_report(output.pydantic,evidence,language)
+    report=render_selection(output.pydantic,evidence,language)
     titles = {
-        'zh': ('CrewAI解释（数值见上方参考统计）', '建议', '模型说明的限制', '证据'),
-        'fr': ('Interprétation CrewAI (chiffres ci-dessus)', 'Recommandations',
-               'Limites de l’interprétation', 'preuves'),
+        'zh': ('CrewAI 选择的已核验发现', '解释边界', '证据', '下一步验证'),
+        'fr': ('Constats vérifiés sélectionnés par CrewAI', 'Limites', 'preuves', 'Vérifications à poursuivre'),
     }[language]
     lines = [render_reference_report(evidence, language, modeled=True)]
     coverage = evidence['facts'].get('quality.monthly_coverage')
@@ -169,17 +150,17 @@ def run_monthly_crew(request, outputs=ANALYSIS_OUTPUTS, *, llm=None, language="z
         lines.append('无销售记录不等于缺数或停业。' if zh else
                      'Une journée sans vente enregistrée ne prouve ni données manquantes ni fermeture.')
     lines.append('# ' + titles[0])
-    def add(finding):
-        lines.append(f"- {finding.text} [{titles[3]} : {', '.join(finding.evidence_refs)}]")
-    for finding in report.findings:
-        add(finding)
-    if report.recommendations:
-        lines.append('## ' + titles[1])
-        for finding in report.recommendations:
-            add(finding)
-    lines += ['## ' + titles[2]] + ['- '+v for v in report.limitations]
+    def append_finding(finding):
+        refs = ", ".join(finding["evidence_refs"])
+        lines.append("- " + finding["text"] + (f" [{titles[2]} : {refs}]" if refs else ""))
+    for finding in report["findings"]:
+        append_finding(finding)
+    lines.append('## ' + titles[3])
+    for recommendation in report["recommendations"]:
+        append_finding(recommendation)
+    lines += ['## ' + titles[1]] + ['- '+v for v in report["limitations"]]
     return {'mode':'crewai_live','language':language,'evidence':evidence,'report':'\n\n'.join(lines),
-        'structured_report':report.model_dump(), 'mcp_trace':mcp_trace, 'elapsed_seconds':time.perf_counter()-started,
+        'structured_report':report, 'mcp_trace':mcp_trace, 'elapsed_seconds':time.perf_counter()-started,
         'usage_metrics':crew.usage_metrics.model_dump() if crew.usage_metrics else {},
         'tool_trace':[event for agent in agents.values() for tool in agent.tools for event in tool._audit],
         'tasks':[{'role':t.agent.role,'output':t.output.raw if t.output else None} for t in crew.tasks]}
