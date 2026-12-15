@@ -262,7 +262,7 @@ elif page == '销售变化诊断':
     monthly_chat_view(OUT, request, chart)
     st.divider()
     st.subheader('销售变化诊断')
-    st.info('当前为无模型统计验证。已准备六角色CrewAI工作流，本页不会调用语言模型，也不会把规则报告冒充Agent回答。')
+    st.info('以下按钮仅运行本地统计，不调用语言模型或 CrewAI。')
     if st.button('运行销售变化诊断',type='primary'):
         try:
             with st.spinner('计算销售、客户与满意度证据，并检查金额一致性…'):
@@ -298,7 +298,7 @@ elif page == '销售变化诊断':
         st.caption('筛选条件已改变，请重新运行诊断，避免展示旧范围结论。')
     st.divider()
     st.subheader('接入模型后的运行入口')
-    st.write('在独立Agent环境配置agent_system/.env 后，从项目根目录执行以下命令运行真实CrewAI。当前没有执行模型调用。')
+    st.write('要单独运行六角色 CrewAI，请在 Agent 环境配置 agent_system/.env，再从项目根目录执行以下命令。')
     import shlex
     command='agent_system/.venv/bin/python -m agent_system.cli --month '+month+' --mode crew'
     for value in states:

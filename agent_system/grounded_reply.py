@@ -6,6 +6,7 @@ because `colab run` uploads one script, not the project checkout.
 import json
 import math
 import re
+import sys
 import time
 
 MODEL = "Qwen/Qwen2.5-1.5B-Instruct"
@@ -157,6 +158,15 @@ def main():
             output = model.generate(**inputs, max_new_tokens=8, do_sample=False)
         return tokenizer.decode(output[0, inputs["input_ids"].shape[-1]:],
                                 skip_special_tokens=True).strip()
+
+    if sys.argv[1:]:
+        if len(sys.argv) != 3 or sys.argv[1] != "--select":
+            raise ValueError("Expected --select PROMPT")
+        print("OLIST_SELECTOR " + json.dumps({
+            "choice": select(sys.argv[2]), "device": torch.cuda.get_device_name(0),
+            "model": MODEL,
+        }, ensure_ascii=False), flush=True)
+        return
 
     errors = []
     counts = {"model_passed": 0, "model_cases": 0, "guard_cases": 0}

@@ -3,7 +3,8 @@ import asyncio
 import re
 import unicodedata
 
-from .grounded_reply import render_choice, sales_summary
+from .colab_selector import SelectorUnavailable
+from .grounded_reply import answer_component, available_choices, render_choice, sales_summary
 from .mcp_client import EvidenceMCPError, monthly_evidence
 
 
@@ -35,15 +36,24 @@ LIMITS = {
               "Utilisez les filtres pour définir le mois, l’État et la catégorie. Le dialogue couvre uniquement les ventes mensuelles et les contributions du volume et du panier moyen dans cette sélection."),
     "missing": ("此范围缺少完整月份或有效订单，无法可靠比较。请改选完整月份或扩大筛选。",
                 "Il manque des mois complets ou des commandes valides dans ce périmètre. Choisissez des mois complets ou élargissez la sélection."),
+    "gpu_unavailable": ("未取得可验证的 Colab 推理结果。可关闭 GPU 选项后重新提问。",
+                        "Aucun résultat Colab vérifiable. Désactivez le GPU puis reposez la question."),
+    "gpu_abstained": ("GPU 未能选中题目要求的指标，未显示金额。",
+                      "Le GPU n’a pas retenu l’indicateur demandé ; aucun montant n’a été affiché."),
     "mcp": ("未能通过本地 MCP 取得已校验的证据；没有使用旧证据作答。请检查预处理结果后重试。",
             "Le MCP local n’a pas fourni de preuves validées. Aucune ancienne donnée n’a été utilisée. Vérifiez le prétraitement puis réessayez."),
 }
 
 
-def route(question):
+def normalize(question):
     normalized = unicodedata.normalize("NFKD", question.casefold())
     normalized = re.sub(r"[\u0300-\u036f]", "", normalized)
     normalized = re.sub(r"\s+", " ", normalized).strip(" ?!.。！？")
+    return normalized
+
+
+def route(question):
+    normalized = normalize(question)
     if re.search(r"利润|毛利|净利|\b(?:benefices?|marges?|profits?)\b", normalized):
         return "profit"
     if re.search(r"导致|因果|\b(?:cause[sn]?|causal\w*|provoqu\w*)\b", normalized):
@@ -58,11 +68,11 @@ def request_key(request):
     return request.month, request.states, request.categories
 
 
-def reply(question, request, outputs, language, snapshot=None):
+def reply(question, request, outputs, language, snapshot=None, *, selector=None):
     """Return one turn and reusable evidence for the same selected scope."""
-    def stop(reason, trace=None):
-        return dict(text=LIMITS[reason][language == "fr"], source="guard",
-                    reason=reason, model_calls=0, mcp=trace, chart=None)
+    def stop(reason, trace=None, *, source="guard", model_calls=0, gpu=None):
+        return dict(text=LIMITS[reason][language == "fr"], source=source,
+                    reason=reason, model_calls=model_calls, mcp=trace, chart=None, gpu=gpu)
 
     intent = route(question)
     if intent in {"profit", "causality", "scope"}:
@@ -78,6 +88,8 @@ def reply(question, request, outputs, language, snapshot=None):
     facts = evidence["facts"]
     if evidence["warnings"] or not evidence["decomposition"]:
         return stop("missing", trace), snapshot
+    model_calls, gpu = 0, None
+    source = "mcp" if trace else "snapshot"
     if intent == "summary":
         text = "\n\n".join(sales_summary(evidence, language))
         text += ("\n\n可继续追问订单量或客单价的贡献，但算术分解不证明因果。商品销售额不含运费。"
@@ -87,8 +99,27 @@ def reply(question, request, outputs, language, snapshot=None):
                  for period in ("previous", "current")]
         refs = ["sales.previous_brl", "sales.current_brl", "sales.change_brl", "sales.change_rate"]
     else:
-        text = render_choice(intent, evidence["decomposition"], language)
+        if intent not in available_choices(evidence["decomposition"]):
+            return stop("missing", trace), snapshot
+        if selector is None:
+            text = render_choice(intent, evidence["decomposition"], language)
+        else:
+            # Only full grammar matches reach here: no arbitrary chat text,
+            # scope, dates, numbers, rows, or evidence values leave the host.
+            try:
+                result = answer_component(normalize(question), evidence["decomposition"],
+                                          language, selector, scope_matches=True)
+            except SelectorUnavailable:
+                return stop("gpu_unavailable", trace, source="gpu_unavailable",
+                            model_calls=None), snapshot
+            gpu = selector.trace
+            model_calls = result["model_calls"]
+            if result["source"] != "model" or result["choice"] != intent or not gpu:
+                return stop("gpu_abstained", trace, source="gpu_abstained",
+                            model_calls=model_calls, gpu=gpu), snapshot
+            text = result["rendered"]
+            source = "gpu"
         chart = None
         refs = ["sales.order_count_effect_brl" if intent == "A" else "sales.aov_effect_brl"]
-    return dict(text=text, source="mcp" if trace else "snapshot",
-                model_calls=0, mcp=trace, facts=refs, chart=chart), snapshot
+    return dict(text=text, source=source, model_calls=model_calls,
+                mcp=trace, facts=refs, chart=chart, gpu=gpu), snapshot
