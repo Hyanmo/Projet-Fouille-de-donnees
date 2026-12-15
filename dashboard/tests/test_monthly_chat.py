@@ -33,7 +33,8 @@ class MonthlyChatTests(unittest.TestCase):
                 app = AppTest.from_file(str(ROOT / "dashboard/app.py"), default_timeout=45).run()
                 app.selectbox(key="ui_language").select(lang).run()
                 app.multiselect(key="states").set_value(["SP"]).run()
-                app.radio(key="page").set_value("销售变化诊断").run()
+                self.assertEqual(app.radio(key="page").value, "销售总览")
+                self.assertEqual(len(app.metric), 4)
                 app.selectbox(key="diagnosis_month").select("2018-06").run()
                 self.assertFalse(app.exception)
                 app.chat_input(key="monthly_chat_question").set_value(initial).run()
@@ -59,3 +60,10 @@ class MonthlyChatTests(unittest.TestCase):
                 self.assertEqual(app.session_state["monthly_chat"]["turns"], [])
                 self.assertIsNone(app.session_state["monthly_chat"]["snapshot"])
                 self.assertFalse(app.exception)
+                app.selectbox(key="diagnosis_month").select("2018-09").run()
+                app.chat_input(key="monthly_chat_question").set_value(initial).run()
+                turn = app.session_state["monthly_chat"]["turns"][-1][1]
+                self.assertEqual((turn["reason"], turn["model_calls"]), ("missing", 0))
+                self.assertIn("0/30, 11/30", turn["text"])
+                self.assertEqual([c["tool"] for c in turn["mcp"]["calls"]],
+                                 ["monthly_diagnosis", "monthly_coverage"])

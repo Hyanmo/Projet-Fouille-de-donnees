@@ -4,7 +4,7 @@ import re
 import unicodedata
 
 from .colab_selector import SelectorUnavailable
-from .grounded_reply import answer_component, available_choices, render_choice, sales_summary
+from .grounded_reply import answer_component, available_choices, format_number, render_choice, sales_summary
 from .mcp_client import EvidenceMCPError, monthly_evidence
 
 
@@ -80,14 +80,27 @@ def reply(question, request, outputs, language, snapshot=None, *, selector=None)
     trace = None
     if snapshot is None or snapshot["key"] != request_key(request):
         try:
-            evidence, trace = asyncio.run(monthly_evidence(request, outputs))
+            evidence, trace = asyncio.run(monthly_evidence(request, outputs, supervisor_review=True))
         except EvidenceMCPError:
             return stop("mcp"), None
         snapshot = dict(key=request_key(request), evidence=evidence, mcp=trace)
     evidence = snapshot["evidence"]
     facts = evidence["facts"]
+    coverage = facts.get("quality.monthly_coverage")
+    coverage_text = ""
+    if coverage:
+        days = " · ".join(f"{r['month']}: {r['scoped_sales_days']}/{r['calendar_days']}, "
+                          f"{r['source_record_days']}/{r['calendar_days']}"
+                          for r in (coverage["previous"], coverage["current"]))
+        coverage_text = ("\n\n补查（日数：范围内有有效销售／日历天数，源表有记录／日历天数）："
+                         if language == "zh" else
+                         "\n\nContrôle (jours : ventes admissibles / calendrier, commandes source / calendrier) : ") + days
     if evidence["warnings"] or not evidence["decomposition"]:
-        return stop("missing", trace), snapshot
+        turn = stop("missing", trace)
+        turn["text"] += coverage_text
+        if coverage:
+            turn["facts"] = ["quality.monthly_coverage"]
+        return turn, snapshot
     model_calls, gpu = 0, None
     source = "mcp" if trace else "snapshot"
     if intent == "summary":
@@ -95,9 +108,18 @@ def reply(question, request, outputs, language, snapshot=None, *, selector=None)
         text += ("\n\n可继续追问订单量或客单价的贡献，但算术分解不证明因果。商品销售额不含运费。"
                  if language == "zh" else
                  "\n\nVous pouvez demander la contribution du volume ou du panier moyen, sans en déduire une causalité. Les ventes de marchandises excluent les frais de livraison.")
+        if coverage:
+            text += ("\n\n总销售额与日均变化方向不同，应分别看。"
+                     if language == "zh" else
+                     "\n\nLe total et la moyenne quotidienne évoluent différemment.")
+            old, new = facts["sales.previous_daily_brl"], facts["sales.current_daily_brl"]
+            arrows = f"{format_number(old, language)} → {format_number(new, language)} BRL"
+            text += (" 日均销售额：" if language == "zh" else " Ventes par jour : ") + arrows + coverage_text
         chart = [(evidence["periods"][period], facts[f"sales.{period}_brl"])
                  for period in ("previous", "current")]
         refs = ["sales.previous_brl", "sales.current_brl", "sales.change_brl", "sales.change_rate"]
+        if coverage:
+            refs.extend(["sales.previous_daily_brl", "sales.current_daily_brl", "quality.monthly_coverage"])
     else:
         if intent not in available_choices(evidence["decomposition"]):
             return stop("missing", trace), snapshot

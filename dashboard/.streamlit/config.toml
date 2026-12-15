@@ -1,10 +1,12 @@
 [theme]
-base = "dark"
-primaryColor = "#f4c95d"
-backgroundColor = "#0b1224"
-secondaryBackgroundColor = "#14213a"
-textColor = "#edf3ff"
+base = "light"
+primaryColor = "#365edc"
+backgroundColor = "#f8fafc"
+secondaryBackgroundColor = "#eef2f7"
+textColor = "#17233a"
 font = "sans serif"
+[client]
+toolbarMode = "minimal"
 [server]
 headless = true
 address = "127.0.0.1"

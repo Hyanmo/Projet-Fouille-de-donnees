@@ -15,15 +15,15 @@ def monthly_chat_view(outputs, request, chart):
         return french if fr else zh
 
     st.subheader(t("月度销售对话", "Dialogue sur les ventes mensuelles"))
-    st.info(t("本地 MCP 核对证据。可选 Colab GPU 判断追问需要哪个指标；所有金额仍由本地 Python 计算。本对话不调用 CrewAI。",
-              "Le MCP valide les preuves localement. Le GPU Colab peut sélectionner l’indicateur des relances ; tous les montants sont calculés localement. Ce dialogue n’utilise pas CrewAI."))
-    colab = executable()
-    use_gpu = st.checkbox(t("用 Colab GPU 处理追问（每次会启动临时运行时）",
-                           "Utiliser le GPU Colab pour les relances (session temporaire par demande)"),
-                          key="monthly_chat_gpu", disabled=not colab)
-    if not colab:
-        st.caption(t("未找到 Colab CLI，可继续使用本地模式。",
-                     "CLI Colab introuvable ; le mode local reste disponible."))
+    with st.expander(t("选项与数据权限", "Options et accès aux données")):
+        st.caption(t("MCP 只读取本地预处理数据和统计表，不写入文件。Colab 只接收限定问题，不接收 Olist 数据。",
+                     "Le MCP lit les données préparées et les statistiques locales, sans écriture. Colab ne reçoit que des questions limitées, sans données Olist."))
+        colab = executable()
+        use_gpu = st.checkbox(t("用 Colab GPU 处理追问", "Utiliser le GPU Colab pour les relances"),
+                              key="monthly_chat_gpu", disabled=not colab)
+        if not colab:
+            st.caption(t("未找到 Colab CLI，可继续使用本地模式。",
+                         "CLI Colab introuvable ; le mode local reste disponible."))
     states = ", ".join(request.states) or t("全部", "tous")
     categories = ", ".join(request.categories) or t("全部", "toutes")
     st.caption(t(f"月份 {request.month}（对比上月） · 州 {states} · 品类 {categories}",
@@ -36,7 +36,7 @@ def monthly_chat_view(outputs, request, chart):
         if session is not None:
             st.caption(t("筛选已更改，开始新对话。", "La sélection a changé : nouvelle conversation."))
         session = dict(key=key, turns=[], snapshot=None)
-    if st.button(t("清空对话", "Effacer le dialogue"), key="clear_monthly_chat"):
+    if session["turns"] and st.button(t("清空对话", "Effacer le dialogue"), key="clear_monthly_chat"):
         session = dict(key=key, turns=[], snapshot=None)
     question = st.chat_input(t("询问当前范围的销售变化", "Posez une question sur les ventes"), key="monthly_chat_question", max_chars=500)
     if question and question.strip():

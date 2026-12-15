@@ -17,27 +17,16 @@ OUT = PROJECT_ROOT / 'traditional_analysis' / 'outputs'
 st.set_page_config(page_title='Olist · 销售数据驾驶舱', page_icon='📊', layout='wide', initial_sidebar_state='collapsed')
 language_selector()
 st.markdown('''<style>
-[data-testid="stAppViewContainer"],.stApp{background:#0b1224;color:#edf3ff}
-.block-container{padding:1rem 2rem 2rem;max-width:1920px}
+.block-container{padding:3rem 2rem 2rem;max-width:1360px}
 header[data-testid="stHeader"]{background:transparent}
-[data-testid="stSidebar"]{background:#111d35;border-right:1px solid #293d5d}
-[data-testid="stMetric"]{background:linear-gradient(120deg,#1b2c4b,#14223d);border:1px solid #304668;border-top:3px solid #f4c95d;border-radius:9px;padding:13px 17px}
-[data-testid="stMetricLabel"]{font-size:14px;color:#a8bbd8}
-[data-testid="stMetricValue"]{font-size:clamp(20px,2.1vw,34px);color:#f3f7ff}
-[data-testid="stVerticalBlockBorderWrapper"]>div{border-color:#2b3d5d!important}
-[data-testid="stVerticalBlockBorderWrapper"]{background:#14213a;border-radius:10px}
-[data-testid="stPlotlyChart"]{border:1px solid #2b3d5d;border-radius:9px;background:#14213a;overflow:hidden}
-h1,h2,h3{color:#f1f5ff;letter-spacing:-.02em}h3{font-size:1.1rem!important}
-[data-testid="stCaptionContainer"]{color:#9eafca}
-[data-testid="stExpander"]{background:#14213a;border-color:#293e60}
-[data-testid="stWidgetLabel"]{color:#bdcce1}
-[data-testid="stMainBlockContainer"] [data-testid="stHorizontalBlock"]{gap:.8rem}
-[data-testid="stMainBlockContainer"] [data-testid="stVerticalBlock"]{gap:.65rem}
-.board-header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #31486b;padding:0 0 15px;margin-bottom:12px;gap:12px}
-.board-title{font-size:28px;font-weight:750;color:#f4c95d;letter-spacing:.03em}
-.board-subtitle{font-size:14px;color:#a5b8d5;margin-top:5px}
-.board-badge{font-size:14px;color:#64d9c2;border:1px solid #28665e;padding:7px 12px;border-radius:5px;white-space:nowrap}
-@media(max-width:700px){.block-container{padding:1rem}.board-title{font-size:22px}.board-badge{display:none}}
+[data-testid="stSidebar"]{border-right:1px solid #e3e8ef}
+[data-testid="stMetric"]{background:#fff;border:1px solid #e3e8ef;border-radius:12px;padding:14px 16px}
+[data-testid="stMetricValue"]{font-size:clamp(20px,2.3vw,34px)}
+[data-testid="stPlotlyChart"]{border:1px solid #e3e8ef;border-radius:12px;overflow:hidden}
+[data-testid="stPopoverBody"]{width:min(440px,calc(100vw - 24px));max-height:78vh;overflow-y:auto}
+[data-testid="stMainBlockContainer"] [data-testid="stHorizontalBlock"]{gap:1rem}
+h1,h2,h3{letter-spacing:-.03em}
+@media(max-width:700px){.block-container{padding:3rem 1rem 1rem}}
 </style>''', unsafe_allow_html=True)
 
 @st.cache_data(show_spinner='正在读取真实订单与商品数据…')
@@ -71,18 +60,18 @@ def delta(current, previous, available):
     return f'{(current / previous - 1):+.1%}'
 
 
-PALETTE = ['#f4c95d', '#47c7cb', '#7789ed', '#e88982', '#65c998', '#bb8cdf']
+PALETTE = ['#365edc', '#168584', '#7c57b9', '#cb5a61', '#48815d', '#906128']
 
 
 def chart(fig, key, height=225, selectable=None):
     fig = localize_figure(fig)
-    fig.update_layout(paper_bgcolor='#14213a', plot_bgcolor='#14213a',
-        font=dict(family='Arial, sans-serif', size=14, color='#bdcce1'),
+    fig.update_layout(paper_bgcolor='#ffffff', plot_bgcolor='#ffffff',
+        font=dict(family='Arial, sans-serif', size=14, color='#334155'),
         margin=dict(l=12, r=16, t=22, b=14), height=height,
         colorway=PALETTE, legend=dict(orientation='h', y=-.2),
-        hoverlabel=dict(bgcolor='#253858', font_size=14))
-    fig.update_xaxes(gridcolor='#253956', zerolinecolor='#344963')
-    fig.update_yaxes(gridcolor='#253956', zerolinecolor='#344963')
+        hoverlabel=dict(bgcolor='#f1f5f9', font_size=14))
+    fig.update_xaxes(gridcolor='#e8edf5', zerolinecolor='#cbd5e1')
+    fig.update_yaxes(gridcolor='#e8edf5', zerolinecolor='#cbd5e1')
     if selectable:
         def apply_selection():
             points = st.session_state[key].selection.points
@@ -115,11 +104,14 @@ except (ValueError, KeyError) as exc:
 with st.sidebar:
     st.title('Olist Analytics')
     st.caption('分析模块 · 展开查看专题')
-    page = st.radio('分析模块', ['销售总览', '销售变化诊断', '六角色分析', '商品与地区', '客户分析', '配送与满意度', '预测与异常', '情感模型', '情景模拟', '项目完成度'], key='page')
+    page = st.radio('分析模块', ['销售总览', '商品与地区', '客户分析', '配送与满意度', '预测与异常', '情感模型', '情景模拟', '项目完成度'], key='page')
     st.divider()
     st.caption('默认展示2017-01至2018-07。启动期与尾部月份可能存在覆盖不足或截尾偏差。')
 
-st.markdown('''<div class="board-header"><div><div class="board-title">OLIST · 销售数据驾驶舱</div><div class="board-subtitle">SALES PERFORMANCE / 巴西电商经营分析</div></div><div class="board-badge">真实历史数据 · BRL</div></div>''', unsafe_allow_html=True)
+heading, assistant = st.columns([8, 1], vertical_alignment='center')
+with heading:
+    st.title('销售总览' if page == '销售总览' else page)
+    st.caption('Olist · 巴西电商 · BRL' if language() == 'zh' else 'Olist · E-commerce brésilien · BRL')
 f1, f2, f3, f4 = st.columns([1.5, 1, 1.6, .7], vertical_alignment='bottom')
 with f1:
     dates = st.date_input('下单日期范围', value=(pd.Timestamp('2017-01-01').date(), pd.Timestamp('2018-07-31').date()),
@@ -133,8 +125,6 @@ with f4:
         for key in ['date_range', 'states', 'categories']:
             st.session_state.pop(key, None)
     st.button('重置筛选', width='stretch', on_click=reset_filters)
-if page != '销售总览':
-    st.subheader(page)
 if len(dates) != 2:
     st.info('请选择完整的开始和结束日期。')
     st.stop()
@@ -142,7 +132,23 @@ start, end = map(pd.Timestamp, dates)
 if start > end:
     st.error('开始日期不能晚于结束日期。')
     st.stop()
-static_page = page in ['预测与异常', '情感模型', '项目完成度', '六角色分析']
+from agent_system.diagnosis import DiagnosisRequest
+from dashboard.monthly_chat_view import monthly_chat_view
+
+with assistant:
+    with st.popover('AI', icon=':material/auto_awesome:', width='stretch', key='bi_assistant',
+                    help='打开分析助手' if language() == 'zh' else 'Ouvrir l’assistant'):
+        months = pd.period_range(orders.purchase_date.min().to_period('M'),
+                                 orders.purchase_date.max().to_period('M'), freq='M').astype(str).tolist()
+        anchor = str(end.to_period('M'))
+        if st.session_state.get('diagnosis_anchor') != anchor:
+            st.session_state.pop('diagnosis_month', None)
+            st.session_state['diagnosis_anchor'] = anchor
+        month = st.selectbox('诊断月份（与上个自然月比较）', months, index=months.index(anchor),
+                             key='diagnosis_month')
+        monthly_chat_view(OUT, DiagnosisRequest(month, tuple(states), tuple(categories)), chart)
+
+static_page = page in ['预测与异常', '情感模型', '项目完成度']
 if static_page:
     st.info('本页展示全局已保存实验或项目评估，不随侧栏的日期、州和品类筛选改变。')
 elif page != '销售总览':
@@ -153,7 +159,7 @@ previous, prev_lines = select_data(orders, items, prev_start, prev_end, states, 
 comparison_available = prev_start >= orders.purchase_date.min()
 k = kpis(selected)
 pk = kpis(previous)
-if not static_page and page != '销售变化诊断':
+if not static_page:
     if selected.empty:
         st.warning('当前条件下没有有效销售订单，请调整日期、州或品类。')
         if page == '客户分析':
@@ -165,84 +171,33 @@ if not static_page and page != '销售变化诊断':
         st.info('品类口径：金额仅含所选商品行；订单和客户去重；评分和配送来自涉及的订单。支付额与订单运费不分摊到品类。')
 
 if page == '销售总览':
-    def open_diagnosis():
-        st.session_state['page'] = '销售变化诊断'
-    st.button('解释这个月的销售变化', on_click=open_diagnosis, help='使用当前结束日所在月份，与上个自然月比较；保留州与品类筛选。')
-    columns = st.columns(6)
+    columns = st.columns(4)
     for col, label, value, change in zip(columns,
-            ['商品销售额', '有效订单', '客单价', '购买客户', '平均评分', '配送延误率'],
-            [f"R$ {k['sales']/1_000_000:,.2f}M" if k['sales'] >= 1_000_000 else money(k['sales']), f"{k['orders']:,}", money(k['aov']), f"{k['customers']:,}",
-             '—' if pd.isna(k['rating']) else f"{k['rating']:.2f} / 5", percent(k['late_rate'])],
-            [delta(k['sales'], pk['sales'], comparison_available), delta(k['orders'], pk['orders'], comparison_available),
-             delta(k['aov'], pk['aov'], comparison_available), delta(k['customers'], pk['customers'], comparison_available), None, None]):
-        col.metric(label, value, change, help='完整金额：'+money(k['sales'])+'；M表示百万BRL。' if label == '商品销售额' else None)
-    st.caption('点击品类或地区柱形可联动整个驾驶舱；点击“重置筛选”恢复。图表支持悬停、缩放与图片导出。')
-    a, b = st.columns([1, 3])
-    grain = a.radio('统计粒度', ['按月', '按日'], horizontal=True, label_visibility='collapsed')
-    metric = b.radio('趋势指标', ['销售额', '订单数', '客单价'], horizontal=True, label_visibility='collapsed')
-    trend = sales_trend(selected, start, end, 'MS' if grain == '按月' else 'D')
-    y = {'销售额': 'sales', '订单数': 'orders', '客单价': 'aov'}[metric]
-    left, middle, right = st.columns([1, 1.65, 1.25])
-    with left:
-        st.subheader('品类销售构成')
-        share = rankings(selected, lines, 'category')
-        pie = share.head(5).copy()
-        if len(share) > 5:
-            pie = pd.concat([pie, pd.DataFrame([{'category': '其他品类', 'sales': share.iloc[5:].sales.sum()}])], ignore_index=True)
-        fig = px.pie(pie, values='sales', names='category', hole=.67,
-            color_discrete_sequence=PALETTE)
-        fig.update_traces(textinfo='percent', textposition='inside', hovertemplate='%{label}<br>R$ %{value:,.2f}<br>%{percent}<extra></extra>')
-        fig.update_layout(showlegend=False, annotations=[dict(text=f'{len(share)}<br>在售品类', x=.5, y=.5, showarrow=False, font_size=19)])
-        chart(fig, 'sales_share')
-        st.caption('前5个品类 + 其他 · 按商品金额')
-    with middle:
+            ['商品销售额', '有效订单', '客单价', '购买客户'],
+            [money(k['sales']), f"{k['orders']:,}", money(k['aov']), f"{k['customers']:,}"],
+            [delta(k[key], pk[key], comparison_available) for key in ('sales','orders','aov','customers')]):
+        col.metric(label, value, change)
+    trend_panel, ranking_panel = st.columns([2, 1])
+    with trend_panel:
         st.subheader('销售与订单趋势')
-        fig = px.bar(trend, x='date', y=y, labels={'date': '', y: metric})
-        fig.update_traces(marker_color='#f4c95d', name=metric)
-        if y != 'orders':
-            fig.add_scatter(x=trend.date, y=trend.orders, name='订单数', mode='lines+markers',
-                yaxis='y2', line=dict(color='#47c7cb', width=2), marker=dict(size=4))
-            fig.update_layout(yaxis2=dict(overlaying='y', side='right', showgrid=False, title='订单数',
-                range=[0, max(1, float(trend.orders.max()) * 1.1)], tickformat=',d'))
+        metric = st.radio('趋势指标', ['销售额', '订单数', '客单价'], horizontal=True, label_visibility='collapsed')
+        grain = 'D' if (end - start).days < 62 else 'MS'
+        trend = sales_trend(selected, start, end, grain)
+        y = {'销售额': 'sales', '订单数': 'orders', '客单价': 'aov'}[metric]
+        fig = px.line(trend, x='date', y=y, markers=True, labels={'date': '', y: metric})
+        fig.update_traces(line=dict(color=PALETTE[0], width=3), marker=dict(size=5))
         fig.update_yaxes(rangemode='tozero')
-        if y == 'orders':
-            fig.update_yaxes(tickformat=',d')
-        chart(fig, 'sales_trend')
-        st.caption('柱形：'+metric+' · 青色折线：订单数' if y != 'orders' else '按下单日期统计去重有效订单')
-    with right:
-        st.subheader('品类销售 Top 7 · 点击筛选')
-        top = rankings(selected, lines, 'category').head(7).sort_values('sales')
-        fig = px.bar(top, x='sales', y='category', orientation='h', custom_data=['category'],
-            labels={'sales': '销售额 BRL', 'category': ''})
-        fig.update_traces(marker_color='#47c7cb', selected=dict(marker=dict(color='#f4c95d')))
-        chart(fig, 'top_categories', selectable='categories')
-        st.caption('订单跨品类去重，品类订单数不可直接相加')
-    left, middle, right = st.columns([1, 1.65, 1.25])
-    with left:
-        st.subheader('评分分布')
-        scores = selected.review_score.dropna().astype(int).value_counts().reindex(range(1, 6), fill_value=0).rename_axis('评分').reset_index(name='订单数')
-        scores['评分'] = scores['评分'].astype(str)+'星'
-        fig = px.pie(scores, values='订单数', names='评分', hole=.67,
-            color='评分', color_discrete_map={'1星':'#e88982','2星':'#e6a16c','3星':'#f4c95d','4星':'#7789ed','5星':'#47c7cb'})
-        fig.update_traces(textinfo='percent', textposition='inside')
-        fig.update_layout(legend=dict(orientation='h', y=-.12), annotations=[dict(text=percent(k['low_rate'])+'<br>差评率', x=.5, y=.5, showarrow=False, font_size=19)])
-        chart(fig, 'overview_scores', height=210)
-    with middle:
-        st.subheader('地区销售 Top 10 · 点击筛选')
-        top = rankings(selected, lines, 'customer_state').head(10)
-        fig = px.bar(top, x='customer_state', y='sales', custom_data=['customer_state'],
-            labels={'customer_state': '客户所在州', 'sales': '销售额 BRL'})
-        fig.update_traces(marker_color='#7789ed', selected=dict(marker=dict(color='#f4c95d')))
-        chart(fig, 'top_states', height=210, selectable='states')
-    with right:
-        st.subheader('准时与延误 · 评分对比')
-        delivery = selected.loc[selected.valid_delivery.fillna(False)].copy()
-        delivery['配送情况'] = delivery.is_late.map({True:'延误', False:'准时'})
-        grouped = delivery.groupby('配送情况').agg(平均评分=('review_score','mean'), 订单数=('order_id','size'), 有评分订单=('review_score','count')).reset_index()
-        fig = px.bar(grouped, x='配送情况', y='平均评分', color='配送情况',
-            color_discrete_map={'准时':'#47c7cb','延误':'#e88982'}, text_auto='.2f', hover_data=['订单数','有评分订单'])
-        fig.update_layout(showlegend=False, yaxis_range=[0,5.5])
-        chart(fig, 'overview_delivery', height=210)
+        chart(fig, 'sales_trend', height=290)
+    with ranking_panel:
+        st.subheader('销售排名' if language() == 'zh' else 'Classement des ventes')
+        dimension_label = st.radio('排名维度', ['商品品类', '客户所在州'], horizontal=True,
+                                   label_visibility='collapsed')
+        dimension, filter_key = ('category', 'categories') if dimension_label == '商品品类' else ('customer_state', 'states')
+        top = rankings(selected, lines, dimension).head(6).sort_values('sales')
+        fig = px.bar(top, x='sales', y=dimension, orientation='h', custom_data=[dimension],
+                     labels={'sales': '销售额 BRL', dimension: ''})
+        fig.update_traces(marker_color=PALETTE[1], selected=dict(marker=dict(color=PALETTE[0])))
+        chart(fig, 'overview_rank_'+dimension, height=290, selectable=filter_key)
     with st.expander('统计口径与明细 · 查看 / 下载'):
         st.write('有效销售沿用原分析 valid_sales。商品销售额不含运费、不等于利润；客单价为当前范围商品销售额除以去重订单数。品类筛选不分摊订单运费或支付额。')
         st.write(f'相邻等长对比窗口：{prev_start:%Y-%m-%d} 至 {prev_end:%Y-%m-%d}。超出数据覆盖范围时不显示增长率。')
@@ -251,65 +206,6 @@ if page == '销售总览':
         table = trend.rename(columns={'date': '日期', 'sales': '商品销售额 BRL', 'orders': '订单数', 'aov': '客单价 BRL'})
         st.dataframe(table, hide_index=True, width='stretch')
         download(table, 'sales_trend.csv')
-
-elif page == '销售变化诊断':
-    from agent_system.diagnosis import DiagnosisRequest, run_reference, save_run
-    st.caption('本诊断按明确的自然月比较，月份选择覆盖顶部日期范围；沿用顶部州和品类筛选。月份天数可能不同，同时展示日均金额。')
-    months = pd.period_range(orders.purchase_date.min().to_period('M'), orders.purchase_date.max().to_period('M'),freq='M').astype(str).tolist()
-    month = st.selectbox('诊断月份（与上个自然月比较）',months,index=months.index(str(end.to_period('M'))),key='diagnosis_month')
-    request=DiagnosisRequest(month,tuple(states),tuple(categories))
-    from dashboard.monthly_chat_view import monthly_chat_view
-    monthly_chat_view(OUT, request, chart)
-    st.divider()
-    st.subheader('销售变化诊断')
-    st.info('以下按钮仅运行本地统计，不调用语言模型或 CrewAI。')
-    if st.button('运行销售变化诊断',type='primary'):
-        try:
-            with st.spinner('计算销售、客户与满意度证据，并检查金额一致性…'):
-                output=run_reference(OUT,request)
-                folder=save_run(output,PROJECT_ROOT/'agent_system'/'outputs'/'sales_diagnosis')
-                st.session_state['diagnosis_run']={'request':(month,tuple(states),tuple(categories)),'output':output,'folder':str(folder)}
-        except (ValueError,AssertionError) as exc:
-            st.error(f'诊断未通过校验：{exc}')
-    saved=st.session_state.get('diagnosis_run')
-    if saved and saved['request']==(month,tuple(states),tuple(categories)):
-        output=saved['output']
-        e=output['evidence']
-        st.success(f"统计校验通过 · 模型调用0次 · 用时{output['elapsed_seconds']:.2f}秒")
-        report_tab,evidence_tab,roles_tab=st.tabs(['诊断报告','结构化证据','后续Agent分工'])
-        with report_tab:
-            st.markdown(output['report'])
-            st.download_button('下载诊断报告',translate(output['report']),'sales_diagnosis.md','text/markdown')
-        with evidence_tab:
-            st.json(e)
-            import json
-            st.download_button('下载证据JSON',json.dumps(e,ensure_ascii=False,indent=2,allow_nan=False),'evidence.json','application/json')
-        with roles_tab:
-            st.table(pd.DataFrame([
-                {'角色':'主管','职责':'确认范围与下降前提，最终审核'},
-                {'角色':'数据工程师','职责':'检查时间覆盖、来源与统计粒度'},
-                {'角色':'销售分析师','职责':'订单/客单价分解、品类/地区贡献'},
-                {'角色':'客户分析师','职责':'客户数、窗口内复购变化'},
-                {'角色':'满意度分析师','职责':'评分、配送与分母检查'},
-                {'角色':'商业策略师','职责':'综合证据提出待验证建议'}]))
-            st.caption('这些是已定义的CrewAI角色，不代表本次无模型统计执行了Agent推理。')
-        st.caption('本地运行记录：'+saved['folder'])
-    elif saved:
-        st.caption('筛选条件已改变，请重新运行诊断，避免展示旧范围结论。')
-    st.divider()
-    st.subheader('接入模型后的运行入口')
-    st.write('要单独运行六角色 CrewAI，请在 Agent 环境配置 agent_system/.env，再从项目根目录执行以下命令。')
-    import shlex
-    command='agent_system/.venv/bin/python -m agent_system.cli --month '+month+' --mode crew'
-    for value in states:
-        command+=' --state '+shlex.quote(value)
-    for value in categories:
-        command+=' --category '+shlex.quote(value)
-    st.code(command,language='bash')
-
-elif page == '六角色分析':
-    from dashboard.agent_views import analysis_workflow_view
-    analysis_workflow_view(OUT)
 
 elif page == '商品与地区':
     label = st.selectbox('排名维度', ['商品品类', '客户所在州', '产品', '卖家'])
@@ -482,4 +378,5 @@ elif page == '项目完成度':
             st.info('运行 traditional_analysis/run_supplement.py 后可查看补强结果。')
 
 st.divider()
-st.caption('Olist 2016–2018 历史数据 · 销售额不含运费 · 主管按问题规则分派可运行 · 无大模型 · MCP / 自由对话待实现')
+st.caption('Olist 2016–2018 · 商品销售额不含运费' if language() == 'zh'
+           else 'Olist 2016–2018 · Ventes de marchandises hors livraison')

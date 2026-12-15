@@ -11,7 +11,7 @@ from dashboard.i18n import catalog, display_frame, localize_figure, translate
 from agent_system.supervised_workflow import route_question
 
 ROOT = Path(__file__).resolve().parents[2]
-PAGES = ['销售总览', '销售变化诊断', '六角色分析', '商品与地区', '客户分析',
+PAGES = ['销售总览', '商品与地区', '客户分析',
          '配送与满意度', '预测与异常', '情感模型', '情景模拟', '项目完成度']
 
 
@@ -84,13 +84,7 @@ def test_dashboard_language_switch_all_pages():
     for page in PAGES:
         app.radio(key='page').set_value(page).run()
         assert not app.exception, (page, [e.message for e in app.exception])
-    app.radio(key='page').set_value('六角色分析').run()
-    assert all(widget.key != 'analysis_orchestration' for widget in app.radio)
-    run = "run_analysis_workflow"
-    app.text_area(key='analysis_question').set_value('   ').run()
-    assert app.button(key=run).disabled
-    app.text_area(key='analysis_question').set_value(ROUTING_CASES[0][1]).run()
-    assert not app.button(key=run).disabled
+    assert app.chat_input(key='monthly_chat_question')
     app.radio(key='page').set_value('项目完成度').run()
     app.selectbox(key='ui_language').select('zh').run()
     assert not app.exception
