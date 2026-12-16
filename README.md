@@ -1,5 +1,7 @@
 # Olist 销售分析与智能助手
 
+[课程提交报告与演示](docs/rapport_final.md) · [中法演示步骤](docs/demo.md)
+
 中文 · [Français](README.fr.md) · [中法语言切换与开发约定](docs/zh_fr_language_switch.md)
 
 看板左侧栏选择 **语言 / Langue → 中文 / Français**。AI 助手默认使用 Colab T4 上的 Qwen2.5-7B-Instruct，支持自然提问、上下文追问和中法回答；规则基线可在选项中切换。月度 CrewAI 命令行也已接入本地 MCP，但看板对话与六角色 CrewAI 仍是独立路径。

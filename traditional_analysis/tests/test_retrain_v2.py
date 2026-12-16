@@ -1,7 +1,9 @@
 """V2 direction is explicit, intensity is independent, and test labels cannot enter training."""
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import pandas as pd
-from olist_analysis.retrain_v2 import parse_v2_annotations,apply_v2_labels
+from olist_analysis.retrain_v2 import parse_v2_annotations,apply_v2_labels,run_retrain_v2
 from olist_analysis.annotation_schema import VERSION
 
 
@@ -16,6 +18,13 @@ def annotations():
 
 
 class RetrainV2Tests(unittest.TestCase):
+    def test_incomplete_annotation_export_explains_missing_review_text(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "labels.csv"
+            annotations().to_csv(path, index=False)
+            with self.assertRaisesRegex(ValueError, "review_comment_message"):
+                run_retrain_v2(None, path, Path(directory) / "output")
+
     def test_explicit_v2_direction_overrides_legacy_text_and_keeps_pending_intensity(self):
         result=parse_v2_annotations(annotations())
         self.assertEqual(result['manual_polarity_v2'].iloc[0],'negative')

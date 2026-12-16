@@ -13,8 +13,6 @@ from .sentiment import prepare_comments,chronological_split,vectorizer,LABELS
 from .neutral_review import fit_weighted_svm,neutral_metrics
 from .neutral_rules import neutral_bias_predict
 from .svm_earlystop import make_features
-from .textcnn import train_textcnn
-from .textrnn import train_gru
 from .tuning import train_mlp,fingerprint,save_json
 
 
@@ -76,6 +74,8 @@ def run_retrain_v2(orders,annotation_path,output_dir,*,include_neural=False):
     raw = annotation_path.read_bytes()
     from io import BytesIO
     raw_samples = pd.read_csv(BytesIO(raw),keep_default_na=False)
+    if 'review_comment_message' not in raw_samples:
+        raise ValueError('V2 标注缺少评论原文（review_comment_message），无法核验与数据源一致')
     annotations = parse_v2_annotations(raw_samples)
     comments = prepare_comments(orders)
     train,validation,test = chronological_split(comments)
@@ -121,6 +121,9 @@ def run_retrain_v2(orders,annotation_path,output_dir,*,include_neural=False):
     x_svm = features.fit_transform(combined['normalized_text'])
     xt_svm = features.transform(test['normalized_text'])
     if include_neural:
+        from .textcnn import train_textcnn
+        from .textrnn import train_gru
+
         mlp_features = vectorizer()
         x_mlp = mlp_features.fit_transform(combined['normalized_text'])
         xt_mlp = mlp_features.transform(test['normalized_text'])

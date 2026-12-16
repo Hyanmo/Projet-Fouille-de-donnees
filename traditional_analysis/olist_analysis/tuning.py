@@ -13,8 +13,6 @@ from sklearn.metrics import classification_report, confusion_matrix
 from threadpoolctl import threadpool_limits
 from .sentiment import (prepare_comments, chronological_split, vectorizer, make_classifier,
                         fit_classifier, scores, LABELS)
-from .textcnn import train_textcnn, TextCNNClassifier
-from .textrnn import train_gru, GRUClassifier
 
 
 def trial_plan():
@@ -108,6 +106,9 @@ def run_tuning(orders, output_dir, resume=False, baseline_dir=None):
     vocab = vectorizer()
     x_train = vocab.fit_transform(train['normalized_text'])
     x_validation = vocab.transform(validation['normalized_text'])
+    from .textcnn import train_textcnn
+    from .textrnn import train_gru
+
     trainers = {'textcnn': train_textcnn, 'gru': train_gru}
     for trial in plan:
         trial_id, name, config = trial['trial_id'], trial['model'], trial['config']

@@ -1,5 +1,7 @@
 # Analyse Olist et assistant à six rôles
 
+[Rapport de projet](docs/rapport_final.md) · [Démonstration chinois/français](docs/demo.md)
+
 Conception d’un assistant intelligent multi-agents pour l’analyse et le pilotage des ventes.
 
 [中文](README.md) · Français · [Guide chinois/français](docs/zh_fr_language_switch.md)

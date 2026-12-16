@@ -16,8 +16,6 @@ from sklearn.svm import LinearSVC
 from sklearn.metrics import classification_report, confusion_matrix
 from threadpoolctl import threadpool_limits
 from .sentiment import prepare_comments, chronological_split, scores, fit_classifier, vectorizer, LABELS
-from .textcnn import train_textcnn
-from .textrnn import train_gru
 from .tuning import fingerprint, save_json
 
 
@@ -114,6 +112,9 @@ def run_comparison(orders, output_dir, previous_dir, baseline_dir, resume=False)
     neural_rows = pd.read_csv(neural_path).to_dict('records') if resume and neural_path.exists() else []
     histories = [pd.read_csv(history_path)] if resume and history_path.exists() else []
     done = {r['model'] for r in neural_rows}
+    from .textcnn import train_textcnn
+    from .textrnn import train_gru
+
     trainers = {'textcnn':train_textcnn,'gru':train_gru}
     for name, trainer in trainers.items():
         if name in done:
