@@ -12,7 +12,12 @@
 
 ## 当前系统架构 / Architecture actuelle
 
+![Olist 分层系统架构图：交互、六角色、看板对话、MCP 和 Colab / Architecture Olist : interface, six rôles, dialogue, MCP et Colab](assets/arch.png)
+
 图中的两条模型路径是分开的：当前看板不调用 CrewAI；六角色命令行使用显式配置的模型。/ Les deux parcours sont distincts : Streamlit n’appelle pas CrewAI ; le parcours à six rôles choisit son fournisseur explicitement.
+
+<details>
+<summary>可维护的 Mermaid 流程图 / Diagramme Mermaid modifiable</summary>
 
 ```mermaid
 flowchart TB
@@ -64,6 +69,8 @@ flowchart TB
     CLI <-->|角色推理 / inférence des rôles| PROVIDER
     CLI --> FINAL --> AUDIT
 ```
+
+</details>
 
 - **BI 与对话 / BI et dialogue.** BI 使用本地分析结果，不依赖 GPU。默认对话用模型理解范围，再用本地 MCP 校验取证；Python 生成指标数值、单位及表格。Le tableau de bord peut fonctionner sans GPU ; les valeurs et unités restent sous le contrôle de Python.
 - **传输边界 / Données transmises.** Colab 的对话请求仅包含问题、近期对话、受限范围选项和经核验的观察，不发送原始订单、客户 ID 或评论。MCP 无任意路径或文件写工具。Ni commandes brutes, ni identifiants clients, ni avis ne quittent le poste par ce parcours ; MCP ne propose ni chemin arbitraire ni écriture.
