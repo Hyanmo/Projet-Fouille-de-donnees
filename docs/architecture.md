@@ -10,15 +10,67 @@
 | 交互 / Interface | 一个 Streamlit 入口，内含对话、图表与历史 / Une interface Streamlit, conversation, graphiques et historique | 双语、追问、会话隔离 / Deux langues, suivi et isolation des sessions |
 | 推理 / Inférence | Colab GPU 只负责模型推理，不计算业务数字 / Le GPU Colab exécute le modèle, sans calculer les chiffres métier | GPU 真调用 + 真实数据证据端到端验收 / Appels GPU réels et recette de bout en bout avec preuves |
 
-目标数据流 / Flux cible :
+## 当前系统架构 / Architecture actuelle
 
-```
-Streamlit → CrewAI (superviseur + spécialistes) → client MCP → serveur MCP → preuves Python
-         ← réponse sourcée, graphique et trace ← modèle sur Colab GPU (interprétation)
+图中的两条模型路径是分开的：当前看板不调用 CrewAI；六角色命令行使用显式配置的模型。/ Les deux parcours sont distincts : Streamlit n’appelle pas CrewAI ; le parcours à six rôles choisit son fournisseur explicitement.
+
+```mermaid
+flowchart TB
+    USER["用户 / Utilisateur · 中文 / Français"]
+    subgraph MAC["本地 Mac / Poste local"]
+        direction TB
+        subgraph UI["交互 / Interface Streamlit"]
+            BI["BI 首页 · 指标、图表与筛选<br/>Accueil BI · indicateurs, graphiques et filtres"]
+            CHAT["AI 抽屉 · 当前会话历史<br/>Assistant IA · historique de session"]
+            DIALOG["对话编排 · 校验范围 · 组织解释<br/>Orchestration · validation du périmètre"]
+            BASE["显式规则模式 / Mode à règles"]
+            OUT["双语回答 · Python 数值表 · 执行证据<br/>Réponse bilingue · tableau Python · traces"]
+        end
+        subgraph CORE["传统分析与数据边界 / Analyses et frontière des données"]
+            RAW[("Olist 原始表 / CSV bruts")]
+            ANALYSIS["Notebook 01–07 / Python<br/>数据探查 · BI · 预测 · 情感 V2 · 购物篮<br/>Exploration · BI · prévisions · sentiment · paniers"]
+            STORE[("本地已准备表与补充统计<br/>Tables préparées et agrégats locaux")]
+            MCP["只读 MCP · stdio · 角色白名单<br/>MCP en lecture seule · outils par rôle"]
+        end
+        subgraph CREW["独立命令行 / Ligne de commande indépendante"]
+            CLI["CrewAI · 六角色 / six rôles · 七任务 / sept tâches"]
+            FINAL["终审只选已支持的结论 ID<br/>Sélection des constats autorisés"]
+            AUDIT["本地中法报告 · MCP 与角色轨迹<br/>Rapport bilingue · traces MCP et rôles"]
+        end
+        HTTP["本地 HTTP 客户端 / Client HTTP local"]
+        SERVICE["独立服务管理 · 重启、等待、验 API<br/>Gestion du service · redémarrage, attente, test API"]
+    end
+    subgraph COLAB["Google Colab · GPU T4"]
+        API["常驻模型 API / API résidente"]
+        LLM["Qwen2.5-7B-Instruct · 4 bits"]
+    end
+    PROVIDER["独立显式配置的模型提供方<br/>Fournisseur configuré pour CrewAI"]
+    USER --> BI
+    USER --> CHAT
+    RAW --> ANALYSIS --> STORE
+    STORE --> BI
+    CHAT --> DIALOG
+    CHAT -.-> BASE
+    DIALOG <-->|月度证据 / preuves mensuelles| MCP
+    BASE --> MCP
+    BASE --> OUT
+    STORE --> MCP
+    DIALOG <-->|范围计划与解释 / cadrage et explication| HTTP
+    HTTP <-->|SSH 转发 / tunnel SSH| API
+    API <--> LLM
+    SERVICE -.->|只管理本项目会话 / session du projet| API
+    DIALOG --> OUT
+    CLI <-->|绑定的只读证据 / preuves bornées| MCP
+    CLI <-->|角色推理 / inférence des rôles| PROVIDER
+    CLI --> FINAL --> AUDIT
 ```
 
-当前：看板默认采用 `Streamlit → Qwen 范围计划 → 参数目录验证 → 本地 MCP → Qwen 解释 → Python 证据数值表` 的自然对话路径。Qwen2.5-7B-Instruct 在专用 Colab T4 以四位量化运行；模型接收问题、近期对话和聚合事实，不接收原始订单、客户 ID 或评论。模型由 Colab 常驻 HTTP 服务加载一次，本地 `ModelClient` 只调用 API，经持久 SSH 转发连接，不为每轮对话启动 CLI/脚本或下载模型；服务由独立管理命令显式启停。该路径不是六角色 CrewAI；六角色命令行的真实 GPU 联合验收仍未完成。规则主管和固定句式对话保留为显式对照。
-État : le dialogue suit `Streamlit → plan Qwen → validation du périmètre → MCP local → explication Qwen → tableau chiffré Python`. Qwen2.5-7B-Instruct, quantifié sur quatre bits, reçoit questions, dialogue récent et agrégats sur un T4 dédié. Le modèle reste chargé dans un serveur HTTP résident ; le client local appelle uniquement son API via un tunnel SSH persistant. Le démarrage et l’arrêt sont gérés séparément du dialogue. Les commandes brutes, identifiants clients et avis ne sont pas transmis. Ce parcours reste distinct de CrewAI à six rôles, dont la validation GPU reste à réaliser.
+- **BI 与对话 / BI et dialogue.** BI 使用本地分析结果，不依赖 GPU。默认对话用模型理解范围，再用本地 MCP 校验取证；Python 生成指标数值、单位及表格。Le tableau de bord peut fonctionner sans GPU ; les valeurs et unités restent sous le contrôle de Python.
+- **传输边界 / Données transmises.** Colab 的对话请求仅包含问题、近期对话、受限范围选项和经核验的观察，不发送原始订单、客户 ID 或评论。MCP 无任意路径或文件写工具。Ni commandes brutes, ni identifiants clients, ni avis ne quittent le poste par ce parcours ; MCP ne propose ni chemin arbitraire ni écriture.
+- **启动不等于请求 / Démarrage et requête.** 每轮开发开始前只重启项目 Colab 内核和模型进程，待健康检查 `ready` 后用短请求核验实际设备；若已有 T4 分配，重启不需要释放后重抢。正常聊天只访问已启动的 HTTP 服务，不创建会话或重新加载模型。Le contrôle avant développement vérifie la disponibilité puis une vraie réponse ; les tours de dialogue ne redémarrent rien.
+- **状态 / État.** CLI 六角色与看板不共用同一条编排链；真实 GPU 验收分别记录，不能用一次 API 请求代替六角色验收。La vérification de l’API ne vaut pas validation du scénario à six rôles.
+
+入口 / Points d’entrée : [看板 / interface](../dashboard/README.md) · [工作流 / agents](../agent_system/README.md) · [复现演示 / démonstration](demo.md).
 
 下面的旧指标选择测试只发送合成场景，保留作对照；当前看板自然对话的实际 GPU 验收入口为 `dashboard/.venv/bin/python -m dashboard.tests.gpu_acceptance`，记录问候、中文取证与指代追问、法语换州及利润边界。普通自动测试使用模型替身，不计为真实模型验收。
 Le test Colab indépendant utilise uniquement des scénarios synthétiques. Le modèle sélectionne un identifiant de preuve ou s’abstient ; Python affiche les termes, les montants et la limite de causalité dans les deux langues. En cas de preuves manquantes ou de périmètre incompatible, le programme s’abstient sans appeler le modèle. Ces refus sont comptés séparément des réponses du modèle. Ce test ne valide ni CrewAI ni Streamlit de bout en bout.

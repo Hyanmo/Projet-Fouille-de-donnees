@@ -1,6 +1,6 @@
 # Olist 销售分析与智能助手
 
-[课程提交报告与演示](docs/rapport_final.md) · [中法演示步骤](docs/demo.md)
+[课程提交报告与演示](docs/rapport_final.md) · [中法演示步骤](docs/demo.md) · [当前系统架构图](docs/architecture.md)
 
 中文 · [Français](README.fr.md) · [中法语言切换与开发约定](docs/zh_fr_language_switch.md)
 
