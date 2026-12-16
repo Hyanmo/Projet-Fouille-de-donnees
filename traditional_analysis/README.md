@@ -34,6 +34,15 @@ make sentiment-v2 ANNOTATIONS=traditional_analysis/outputs/annotations_v2.csv
 
 训练会核对评论原文与样本范围，拒绝测试集记录。默认重训固定的基础与中性调整两支 V2 SVM，后者是测试前已冻结的默认模型；如需其余 V2 对照，运行 `make setup-experiments` 后用 `run_retrain_v2.py --annotations … --include-neural --output-dir …` 另建实验目录。历史选参配置随源码保存，训练不会重新按测试分数选模。已有人工标注不改写；已有完整输出不能覆盖。看板仅读取默认目录 `traditional_analysis/outputs/retrain_v2/` 下已完成的 V2，不静默回退。
 
+选参过程没有并入看板入口，也没有用测试集重新选一遍。需要复核时，可按下表从 Notebook 05 追到保留的实验实现：
+
+| 实验步骤 | 保留位置与职责 |
+|---|---|
+| 学习率、初始化及早停 | [tuning.py](olist_analysis/tuning.py) 的 `trial_plan`、`run_tuning`：验证集比较学习率、初始化和神经模型配置。 |
+| SVM 表示与神经训练对照 | [svm_earlystop.py](olist_analysis/svm_earlystop.py) 的 `svm_plan`、`run_comparison`：词、字符和组合表示，以及长训练观察。 |
+| 中性类取舍 | [neutral_review.py](olist_analysis/neutral_review.py) 的 `choose_rules`：比较中性类权重与判定边界，保留整体指标容许的降幅。 |
+| 人工标注与最终重训 | [标注指南](annotation_guide_zh.md)、[retrain_v2.py](olist_analysis/retrain_v2.py) 与[冻结配置](olist_analysis/sentiment_v2_config.json)：核对原文、排除测试样本，按已选参数重训 V2。 |
+
 人工覆盖仅用于少量训练记录，剩余训练标签及全测试集仍来自评分。正式报告须保留这个限制；未验证中文或法语评论，也未训练情感强度预测。
 
 ## 交付边界

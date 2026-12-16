@@ -61,6 +61,53 @@ class ConversationTests(unittest.TestCase):
         self.assertEqual(result["model_calls"], 1)
         self.assertEqual(result["source"], "model")
 
+    def test_explicit_month_outside_dataset_has_no_model_or_mcp_calls(self):
+        backend = Mock(trace={"device": "stale"})
+        old = {"evidence": {"request": {"month": "2018-06", "states": ["SP"], "categories": []}}}
+        for lang, question in [
+            ("zh", "2018-10的销售额与上月对比"),
+            ("zh", "2018年10月销售额与上个月比较"),
+            ("fr", "Comparez les ventes de 2018-10 au mois précédent."),
+        ]:
+            with self.subTest(question=question), patch("agent_system.conversation.monthly_evidence") as mcp:
+                answer, snapshot = reply_model(question, self.request, Path("."), lang, old,
+                                               backend=backend, catalog=self.catalog)
+                self.assertEqual(answer["reason"], "month_outside_data")
+                self.assertEqual(answer["model_calls"], 0)
+                self.assertIsNone(answer["gpu"])
+                self.assertIsNone(answer["chart"])
+                self.assertFalse(answer["facts"])
+                self.assertIn("2018-07", answer["text"])
+                self.assertEqual(answer["scope"]["month"], "2018-06")
+                self.assertIs(snapshot, old)
+                mcp.assert_not_called()
+        backend.generate.assert_not_called()
+
+    def test_tail_month_exists_in_catalog_but_cannot_be_compared(self):
+        backend = Mock(trace=None)
+        catalog = {**self.catalog, "order_date_bounds": ("2018-05-01", "2018-07-14")}
+        result, snapshot = reply_model("2018-07的销售额与上月对比", self.request, Path("."),
+                                       "zh", backend=backend, catalog=catalog)
+        self.assertEqual(result["reason"], "month_incomplete")
+        self.assertIn("2018-07-14", result["text"])
+        self.assertEqual(result["model_calls"], 0)
+        self.assertIsNone(snapshot)
+        backend.generate.assert_not_called()
+
+    def test_in_range_explicit_month_is_not_reasked_or_silently_changed(self):
+        evidence = build_evidence(*fixture(), self.request)
+        backend = self.backend(
+            dict(action="clarify", message="你想比较哪个月？"),
+            dict(action="monthly", scope=dict(month="2018-06")),
+            "overview", dict(text="本月销售额下降。"),
+        )
+        with patch("agent_system.conversation.monthly_evidence", return_value=(evidence, {})) as mcp:
+            answer, _ = reply_model("2018-06的销售额与上月对比", DiagnosisRequest("2018-05"),
+                                    Path("."), "zh", backend=backend, catalog=self.catalog)
+        self.assertIn("-150.00", answer["text"])
+        self.assertEqual(answer["scope"]["month"], "2018-06")
+        self.assertEqual(mcp.call_args.args[0].month, "2018-06")
+
     def test_unavailable_never_silently_returns_rule_answer(self):
         backend = Mock(trace=None, generate=Mock(side_effect=ChatUnavailable("offline")))
         result, snapshot = reply_model("比较销售", self.request, Path("."), "zh",

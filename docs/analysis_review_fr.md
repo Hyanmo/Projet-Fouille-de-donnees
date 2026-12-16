@@ -14,7 +14,7 @@ Le projet Olist comprend trois modules : les analyses Python reproductibles dans
 - Interface chinois/français, exports CSV localisés et questions françaises sur le vocabulaire métier pris en charge.
 - Mise à jour du 16 décembre 2026 : conversation naturelle via une API Qwen2.5-7B-Instruct résidente sur Colab T4. Le client local envoie seulement des requêtes HTTP ; Python construit le tableau chiffré depuis les preuves MCP. Cinq tours réels ont validé accueil, comparaison mensuelle, relance sur le panier, changement d’État en français et limite sur les bénéfices, sans rechargement du modèle.
 
-Limites connues de cette étape : ces tests ne couvrent pas toutes les formulations. Le retour utilisateur du 16 décembre signale encore un échec de validation pour la comparaison d’octobre 2018 au mois précédent, ainsi que des demandes de mois inutiles. Le diagnostic et les corrections restent pour une prochaine itération.
+La comparaison d’octobre 2018 avec le mois précédent, signalée par l’utilisateur, est désormais refusée localement : le journal s’arrête le 17 octobre et ne contient que quatre commandes non admissibles pour octobre. Aucune valeur n’est inventée et aucun appel au modèle n’est fait. La consigne évite de demander un mois pour la conversation générale ; ce comportement reste à réévaluer avec le GPU.
 
 ## Rôles
 

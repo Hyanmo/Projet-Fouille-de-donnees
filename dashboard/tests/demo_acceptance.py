@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 from streamlit.testing.v1 import AppTest
 
@@ -9,6 +10,30 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class CourseDemo(unittest.TestCase):
+    def test_october_request_does_not_treat_partial_tail_as_full_month(self):
+        for lang, prompt in [
+            ("zh", "2018-10的销售额与上月对比"),
+            ("fr", "Comparez les ventes de 2018-10 au mois précédent."),
+        ]:
+            with self.subTest(language=lang):
+                app = AppTest.from_file(str(ROOT / "dashboard/app.py"), default_timeout=90).run()
+                app.selectbox(key="ui_language").select(lang).run()
+                app.button(key="bi_assistant").click().run()
+                self.assertEqual(app.selectbox(key="assistant_backend").value, "model")
+                with patch("agent_system.conversation.monthly_evidence") as mcp, patch(
+                    "agent_system.chat_backend.ModelClient.generate", side_effect=AssertionError("Must not use GPU")
+                ) as generate:
+                    app.chat_input(key="monthly_chat_question").set_value(prompt).run()
+                self.assertFalse(app.exception, [e.message for e in app.exception])
+                answer = app.session_state["monthly_chat"]["turns"][-1][1]
+                self.assertEqual(answer["reason"], "month_incomplete")
+                self.assertIn("2018-10-17", answer["text"])
+                self.assertEqual(answer["model_calls"], 0)
+                self.assertIsNone(answer["chart"])
+                self.assertFalse(answer["facts"])
+                mcp.assert_not_called()
+                generate.assert_not_called()
+
     def test_bilingual_conversation_with_real_mcp(self):
         required = ROOT / "traditional_analysis/outputs/orders_prepared.csv"
         self.assertTrue(required.is_file(), "Prepare local Olist data and run make data")

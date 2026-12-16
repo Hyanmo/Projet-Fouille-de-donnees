@@ -150,6 +150,8 @@ def open_assistant():
                          key='diagnosis_month')
     monthly_chat_view(OUT, DiagnosisRequest(month, tuple(states), tuple(categories)), chart,
                       dict(months=months,
+                           order_date_bounds=(orders.purchase_date.min().date().isoformat(),
+                                              orders.purchase_date.max().date().isoformat()),
                            states=sorted(orders.customer_state.dropna().unique().tolist()),
                            categories=sorted(items.category.dropna().unique().tolist())))
 

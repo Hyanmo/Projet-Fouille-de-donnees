@@ -1,6 +1,8 @@
 """Model-led, multi-turn monthly investigation with validated MCP evidence."""
 import asyncio
+from calendar import monthrange
 from dataclasses import asdict
+from datetime import date, timedelta
 import json
 import math
 from pathlib import Path
@@ -201,6 +203,18 @@ def qualitative_view(observations):
     return result
 
 
+def explicit_sales_month(question, language):
+    """Recognize only a single month and a previous-month sales comparison."""
+    normalized = question.strip().rstrip("？?。.!！").strip().casefold()
+    date = r"(?P<year>[0-9]{4})(?:-(?P<iso>0[1-9]|1[0-2])|年(?P<zh>0?[1-9]|1[0-2])月)"
+    zh = rf"{date}\s*(?:的)?(?:商品)?销售额\s*(?:与|和|跟)\s*(?:上月|上个月)\s*(?:对比|比较)(?:一下)?"
+    fr = rf"comparez? (?:les ventes|le chiffre d[’']affaires) de {date} (?:avec|au|par rapport au) mois précédent"
+    match = re.fullmatch(fr if language == "fr" else zh, normalized)
+    if match is None:
+        return None
+    return f"{match['year']}-{int(match['iso'] or match['zh']):02d}"
+
+
 def reply_model(question, request, outputs, language, snapshot=None, *, backend, history=(), catalog):
     """The model chooses a bounded scope, then interprets locally verified facts."""
     fr = language == "fr"
@@ -216,16 +230,40 @@ def reply_model(question, request, outputs, language, snapshot=None, *, backend,
         previous_scope = history[-1][1]["scope"]
         resolved = DiagnosisRequest(previous_scope["month"], tuple(previous_scope["states"]), tuple(previous_scope["categories"]))
 
-    def finish(text, *, reason=None, refs=()):
-        return dict(text=text, source="model" if reason is None else "model_error",
+    def finish(text, *, reason=None, refs=(), source=None):
+        return dict(text=text, source=source or ("model" if reason is None else "model_error"),
                     reason=reason, model_calls=None if reason == "unavailable" else calls, mcp=trace, chart=None,
-                    facts=list(refs), gpu=backend.trace,
+                    facts=list(refs), gpu=backend.trace if calls else None,
                     scope=asdict(resolved), topics=topics), snapshot
+
+    requested_month = explicit_sales_month(question, language)
+    months = catalog["months"]
+    if requested_month and months:
+        bounds = catalog.get("order_date_bounds")
+        outside = requested_month not in months
+        incomplete = False
+        if not outside and bounds:
+            first, last = map(date.fromisoformat, bounds)
+            current = date.fromisoformat(requested_month + "-01")
+            prior_start = (current - timedelta(days=1)).replace(day=1)
+            current_end = current.replace(day=monthrange(current.year, current.month)[1])
+            incomplete = prior_start < first or current_end > last
+        if outside or incomplete:
+            start, end = bounds or (min(months), max(months))
+            text = (
+                f"Impossible de comparer {requested_month} et le mois précédent : les dates de commande observées "
+                f"vont de {start} à {end} et ne couvrent pas les deux mois complets. "
+                "Une absence de données ne signifie pas des ventes nulles."
+                if fr else
+                f"无法比较 {requested_month} 与上月的完整月销售额：Olist 的订单记录覆盖 {start} 至 {end}，"
+                "未覆盖这两个完整月份。缺数据不代表销售额为零。"
+            )
+            return finish(text, reason="month_outside_data" if outside else "month_incomplete", source="guard")
 
     try:
         prior_scope = asdict(resolved)
         chat_example = json.dumps(dict(action="chat", message="Bonjour ! Je peux analyser les ventes, les clients et les livraisons." if fr else "你好！我可以帮你分析销售、客户和配送。"), ensure_ascii=False)
-        clarify_example = json.dumps(dict(action="clarify", message="Quel mois souhaitez-vous comparer ?" if fr else "你希望比较哪个月？"), ensure_ascii=False)
+        clarify_example = json.dumps(dict(action="clarify", message="Quel indicateur souhaitez-vous analyser ?" if fr else "你想先比较哪个指标？"), ensure_ascii=False)
         planner = (
             "你是 Olist 数据助手，先理解用户意图。支持中文和法语，理解口语、同义词、上下文指代。"
             "只输出 JSON，不输出代码。可执行的工具只有相邻自然月比较，含销售、订单、客单价、购买客户、"
@@ -242,7 +280,7 @@ def reply_model(question, request, outputs, language, snapshot=None, *, backend,
             "month 是本期，与上月比较。states/categories 只用目录中的原始值，空列表表示全部。"
             '例如「二零一八年六月圣保罗卖得咋样」输出 {"action":"monthly","scope":{"month":"2018-06","states":["SP"],"categories":[]}}。'
             "没指定品类时保留上一轮品类，首轮通常为 []；绝对不要用 unknown 代替全部品类。"
-            "未指定范围时沿用上一轮范围（首轮用页面范围）；明确换月/州/品类只改指定字段。"
+            "未指定范围时沿用上一轮范围（首轮用页面范围），不要追问月份。问候、一般对话、概念解释不需要月份。明确换月/州/品类只改指定字段。"
             "圣保罗/ São Paulo=SP，里约/Rio de Janeiro=RJ。中文品类翻译映射到目录的英语键。"
             "用户选择不支持的时间段（季度、全年、自定义两月）、跨月趋势、指标或未知品类，应 clarify 说明工具边界，"
             "不能擅自替换为单月或其他品类。追问上月则 month 减一。"
@@ -262,6 +300,8 @@ def reply_model(question, request, outputs, language, snapshot=None, *, backend,
                 if fr and plan.get("action") in {"chat", "clarify"} and re.search(r"[\u4e00-\u9fff]", str(plan.get("message", ""))):
                     raise ValueError("Le champ message doit être exclusivement en français")
                 selected = validate_plan(plan, resolved, catalog)
+                if requested_month and (selected is None or selected.month != requested_month):
+                    raise ValueError(f"Use the explicit comparison month {requested_month} in the monthly plan")
                 break
             except (ValueError, TypeError, KeyError) as exc:
                 if attempt:
