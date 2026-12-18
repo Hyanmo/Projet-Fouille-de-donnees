@@ -137,3 +137,5 @@ def monthly_chat_view(outputs, request, chart, catalog):
                         st.code(", ".join(answer.get("facts", [])))
                         if answer.get("mcp"):
                             st.json(answer["mcp"])
+    from dashboard.analysis_history_view import analysis_history_view
+    analysis_history_view(session, fr)
