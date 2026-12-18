@@ -25,7 +25,7 @@ class ConversationTests(unittest.TestCase):
         backend = self.backend(
             dict(action="monthly", scope=dict(month="2018-06", states=["SP"], categories=[])),
             "overview",
-            dict(text="本月销售额下降，订单规模和每单金额都值得关注。"))
+            dict(finding_ids=["coverage_limit"]))
         previous = [("六月圣保罗呢？", dict(text="我们来看圣保罗六月。"))]
         with patch("agent_system.conversation.monthly_evidence", return_value=(evidence, {"calls": []})) as mcp:
             result, snapshot = reply_model("它怎么跌成这样？", self.request, Path("."), "zh",
@@ -40,12 +40,12 @@ class ConversationTests(unittest.TestCase):
         narration = backend.generate.call_args_list[2].args[0][-1]["content"]
         self.assertNotIn('"previous":', narration)
         self.assertNotIn('"current":', narration)
-        self.assertIn('"direction": "decline"', narration)
+        self.assertIn('"coverage_limit"', narration)
         # A natural follow-up uses the resolved scope and snapshot without a new MCP call.
         backend = self.backend(
             dict(action="monthly", scope=dict(month="2018-06", states=["SP"], categories=[])),
             "aov",
-            dict(text="每单金额的变化对总销售额有负贡献，这不是因果效应。"))
+            dict(finding_ids=["coverage_limit"]))
         with patch("agent_system.conversation.monthly_evidence") as mcp:
             result, _ = reply_model("另一项呢，讲简单些", self.request, Path("."), "zh", snapshot,
                                     backend=backend, catalog=self.catalog)
@@ -99,7 +99,7 @@ class ConversationTests(unittest.TestCase):
         backend = self.backend(
             dict(action="clarify", message="你想比较哪个月？"),
             dict(action="monthly", scope=dict(month="2018-06")),
-            "overview", dict(text="本月销售额下降。"),
+            "overview", dict(finding_ids=["coverage_limit"]),
         )
         with patch("agent_system.conversation.monthly_evidence", return_value=(evidence, {})) as mcp:
             answer, _ = reply_model("2018-06的销售额与上月对比", DiagnosisRequest("2018-05"),
@@ -122,7 +122,7 @@ class ConversationTests(unittest.TestCase):
             dict(action="monthly", scope=dict(month="2018-06", states=[], categories=[])),
             "overview",
             dict(text="销售额变动 999999 BRL。"),
-            dict(text="本月销售额下降。"))
+            dict(finding_ids=["coverage_limit"]))
         with patch("agent_system.conversation.monthly_evidence", return_value=(evidence, {})):
             result, _ = reply_model("发生什么了", self.request, Path("."), "zh",
                                     backend=backend, catalog=self.catalog)
@@ -168,7 +168,7 @@ class ConversationTests(unittest.TestCase):
         evidence = build_evidence(*fixture(), self.request)
         backend = self.backend(
             dict(action="monthly", scope=dict(month="2018-06", states=[], categories=[]), topics=["satisfaction"]),
-            "aov", dict(text="每单金额下降，不能据此确定商品价格是否变化。"))
+            "aov", dict(finding_ids=["coverage_limit"]))
         with patch("agent_system.conversation.monthly_evidence", return_value=(evidence, {})):
             answer, _ = reply_model("那每单花的钱呢", self.request, Path("."), "zh",
                                     backend=backend, catalog=self.catalog)

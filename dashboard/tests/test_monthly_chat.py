@@ -28,7 +28,7 @@ class MonthlyChatTests(unittest.TestCase):
         backend.generate.side_effect = [
             json.dumps(dict(action="monthly", scope=dict(month="2018-06", states=["SP"], categories=[]))),
             "overview",
-            json.dumps(dict(text="本月销售额下降。")),
+            json.dumps(dict(finding_ids=["sales_total"])),
             json.dumps(dict(action="chat", message="当然，我可以讲得更直白一些。")),
         ]
         app.session_state["chat_model_backend"] = backend

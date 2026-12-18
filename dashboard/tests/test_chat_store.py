@@ -83,7 +83,7 @@ class ChatStoreTests(unittest.TestCase):
                 backend = Mock(transport="http", trace=dict(model="local-double", device="synthetic"))
                 def packets(month, topic="overview"):
                     return [json.dumps(dict(action="monthly", scope=dict(month=month, states=["SP"], categories=[]))),
-                            json.dumps(topic), json.dumps(dict(text="Les ventes ont changé." if lang == "fr" else "销售额发生变化。"), ensure_ascii=False)]
+                            json.dumps(topic), json.dumps(dict(finding_ids=["sales_total"] if topic == "overview" else ["aov_negative"]), ensure_ascii=False)]
                 backend.generate.side_effect = packets("2018-06")
                 async def synthetic_mcp(request, *args, **kwargs):
                     return self.evidence(request), {"calls": [dict(tool="monthly_diagnosis", parameters=dict(

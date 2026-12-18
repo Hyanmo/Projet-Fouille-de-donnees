@@ -136,7 +136,7 @@ class AnalysisHistoryTests(unittest.TestCase):
                     def ask(app, month, states, categories):
                         backend.generate.side_effect = [json.dumps(dict(action="monthly", scope=dict(
                             month=month, states=states, categories=categories))), '"overview"',
-                            json.dumps(dict(text="Résultat synthétique" if lang == "fr" else "合成结果"))]
+                            json.dumps(dict(finding_ids=["coverage_limit"]))]
                         app.session_state["chat_model_backend"] = backend
                         app.chat_input(key="monthly_chat_question").set_value("Comparez les ventes" if lang == "fr" else "比较销售额").run()
                         self.assertFalse(app.exception, [e.message for e in app.exception])
