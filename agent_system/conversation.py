@@ -280,9 +280,51 @@ def explicit_sales_month(question, language):
     return f"{match['year']}-{int(match['iso'] or match['zh']):02d}"
 
 
+def answer_requirements(question):
+    """Bound explicit answer obligations, without choosing facts or changing scope.
+
+    A place/category in a sales comparison is a filter. Only explicit group
+    comparison wording licenses a ranking instead of the monthly total.
+    Ambiguous questions remain with the model's existing topic classifier.
+    """
+    q = question.casefold()
+    groups = bool(re.search(
+        r"排名|排行|哪个(?:州|地区|品类)|各(?:州|地区|品类)|(?:地区|州|品类)(?:间|之间|比较|对比)|"
+        r"(?:比较|对比)(?:地区|各州|品类)|classement|classer|par (?:état|région|catégorie)|"
+        r"entre .+ et |comparer? (?:les |des )?(?:états|régions|catégories)", q))
+    monthly_sales = (not groups and bool(re.search(r"销售|ventes|chiffre d[’']affaires", q))
+                     and bool(re.search(r"上(?:个)?月|月环比|mois précédent|mois dernier", q)))
+    contribution = bool(re.search(r"贡献|影响|contribu|contribution|effet|impact", q))
+    components = []
+    if contribution:
+        if re.search(r"订单(?:量|数|数量)|(?:volume|nombre) (?:de |des )?commandes", q):
+            components.append("orders")
+        if re.search(r"客单价|每单|panier moyen", q):
+            components.append("aov")
+    topic = ("overview" if monthly_sales or len(components) > 1 else components[0] if components else None)
+    return dict(topic=topic, sales_total=monthly_sales, components=components)
+
+
+def required_conclusions(conclusions, requirements):
+    # Coverage limitations take precedence over a requested unsupported claim.
+    if "coverage_limit" in conclusions:
+        return ["coverage_limit"]
+    required = ["sales_total"] if requirements["sales_total"] else []
+    for component in requirements["components"]:
+        matches = [key for key in conclusions if key in
+                   {component + "_zero", component + "_negative", component + "_positive"}]
+        if len(matches) != 1:
+            raise ValueError("Requested contribution lacks verified evidence")
+        required.extend(matches)
+    if any(key not in conclusions for key in required):
+        raise ValueError("Requested answer lacks verified evidence")
+    return required
+
+
 def reply_model(question, request, outputs, language, snapshot=None, *, backend, history=(), catalog):
     """The model chooses a bounded scope, then interprets locally verified facts."""
     fr = language == "fr"
+    requirements = answer_requirements(question)
     calls = 0
     trace = None
     topics = []
@@ -385,16 +427,31 @@ def reply_model(question, request, outputs, language, snapshot=None, *, backend,
             "orders = order count/订单数量/nombre de commandes. "
             "aov = spending per order/每单花的钱/客单价/panier moyen. "
             "customers = clients/repeat purchase/客户复购. satisfaction = ratings or delivery/评分配送. "
-            "categories = product category rankings. regions = state rankings. "
+            "categories = explicit product category rankings. regions = explicit state rankings or comparisons BETWEEN states. "
+            "A location/category filter is not a request for group rankings. Monthly sales comparisons at a location are overview. "
+            "Comparez les ventes de 2018-06 à São Paulo, catégorie A, au mois précédent -> overview. "
+            "Comparez les ventes entre São Paulo et Rio -> regions. "
             "profit = a question only about profit, margin, bénéfices, 利润, 毛利. "
             "Choose by the CURRENT question; use the previous question only for vague follow-ups. "
             "Examples: '每单花的钱呢' -> aov; 'Compare les ventes à Rio' -> overview; 'Et les bénéfices ?' -> profit. "
             f"Previous topic: {previous_topic}. Previous question: {previous_question[:300]}.")
-        calls += 1
-        topic_raw = backend.generate([{"role": "system", "content": topic_prompt},
-                                      {"role": "user", "content": question}], max_tokens=16)
-        labels = re.findall(r"\b(?:overview|orders|aov|customers|satisfaction|categories|regions|profit)\b", topic_raw.lower())
-        topics = [labels[0] if labels else "overview"]
+        topic_messages = [{"role": "system", "content": topic_prompt +
+                           " Explicit answer obligations: " + json.dumps(requirements)},
+                          {"role": "user", "content": question}]
+        for attempt in range(2):
+            calls += 1
+            topic_raw = backend.generate(topic_messages, max_tokens=16)
+            labels = re.findall(r"\b(?:overview|orders|aov|customers|satisfaction|categories|regions|profit)\b", topic_raw.lower())
+            topic = labels[0] if labels else "overview"
+            if requirements["topic"] and topic != requirements["topic"]:
+                if attempt:
+                    raise ValueError("Topic does not answer the explicit question")
+                topic_messages.extend([{"role": "assistant", "content": topic_raw},
+                                       {"role": "user", "content":
+                                        "This label does not answer the explicit question. Required topic: " + requirements["topic"]}])
+                continue
+            topics = [topic]
+            break
         if topics == ["profit"]:
             limit_system = ("Répondez exclusivement en français. Les données Olist n’incluent pas les coûts complets : impossible de calculer les bénéfices ou la marge. "
                             "Expliquez cette limite brièvement sans chiffres et sans parler de satisfaction ou donner d’autres statistiques."
@@ -415,15 +472,17 @@ def reply_model(question, request, outputs, language, snapshot=None, *, backend,
         evidence = snapshot["evidence"]
         observations, table, refs = business_view(evidence, topics, language)
         conclusions = conclusion_catalog(evidence, topics, language)
+        required = required_conclusions(conclusions, requirements)
         system = (
             'Select the conclusions that answer the current question from the allowed catalog. '
             'Return only a JSON object in this exact schema: {"finding_ids":["allowed_id"]}. '
             'Choose one to three distinct IDs. Do not invent IDs, add prose, text fields or statistics. '
             'Each ID is licensed only for the current evidence and scope. '
-            'History is context for the question, never current statistical evidence.'
+            'History is context for the question, never current statistical evidence. '
+            'Every required_finding_id must be selected. A metric trend alone does not answer a contribution question.'
         )
         selection_question = json.dumps({"question": question, "scope": asdict(resolved),
-                                         "allowed_conclusions": conclusions}, ensure_ascii=False)
+                                         "allowed_conclusions": conclusions, "required_finding_ids": required}, ensure_ascii=False)
         messages = [{"role": "system", "content": system}, *history_messages(history),
                     {"role": "user", "content": selection_question}]
         for attempt in range(2):
@@ -432,6 +491,8 @@ def reply_model(question, request, outputs, language, snapshot=None, *, backend,
             try:
                 # Parse the whole response: surrounding prose must not bypass the ID-only contract.
                 selection = check_selection(json.loads(raw), conclusions)
+                if not set(required).issubset(selection.finding_ids):
+                    raise ValueError("Selection must directly answer the question; required IDs: " + ", ".join(required))
                 text = " ".join(conclusions[key]["text"] for key in selection.finding_ids)
                 prefix = (f"**{resolved.month} · {', '.join(resolved.states) or ('全部地区' if not fr else 'Tous les États')}"
                           f" · {', '.join(resolved.categories) or ('全部品类' if not fr else 'Toutes catégories')}**\n\n")
