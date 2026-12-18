@@ -65,7 +65,15 @@ dashboard/.venv/bin/python -m agent_system.model_service stop
 
 健康状态区分 `loading`、`ready` 和 `error`；模型服务监听 Colab 的 `127.0.0.1:8000`，经一条持久 SSH 连接转发到本地，仅本机可访问，要求随机 Bearer 口令。口令保存在 Git 忽略的 `agent_system/outputs/chat_service/connection.json`，权限为 0600，不显示在界面或日志中。也可用环境变量 `OLIST_CHAT_BASE_URL`、`OLIST_CHAT_API_KEY`、`OLIST_CHAT_MODEL` 配置兼容 API。Colab 运行时结束后需重新启动服务；本地转发断开时可单独重连。
 
-权重使用 [Unsloth 发布的 Qwen2.5-7B-Instruct NF4 预量化版本](https://huggingface.co/unsloth/Qwen2.5-7B-Instruct-bnb-4bit)，仅加载 safetensors，不执行远程模型代码。T4 使用 FP16 计算，模型全部放在 GPU。问题、最多六轮近期对话、州/品类目录及聚合统计会发给 API；原始订单、客户标识和评论不发送。会话历史仅保存在当前 Streamlit 会话中；切换 BI 范围或对话方式会重开对话。API 失败时明确显示状态，不静默切换规则。
+权重使用 [Unsloth 发布的 Qwen2.5-7B-Instruct NF4 预量化版本](https://huggingface.co/unsloth/Qwen2.5-7B-Instruct-bnb-4bit)，仅加载 safetensors，不执行远程模型代码。T4 使用 FP16 计算，模型全部放在 GPU。问题、最多六轮近期对话、州/品类目录及聚合统计会发给 API；原始订单、客户标识和评论不发送。切换 BI 范围或对话方式会重开对话。API 失败时明确显示状态，不静默切换规则。
+
+## 本地会话保存与恢复
+
+单一 AI 入口提供「新建对话 / Nouvelle conversation」和「恢复上次对话 / Reprendre la dernière conversation」。每次提问后自动保存最近二十轮消息、对话范围和已核验的聚合证据；重开看板后点击恢复即可继续追问。恢复采用对话自己的范围，界面显示月份、州和品类，不修改 BI 筛选。仅打开助手不会覆盖已有保存记录；新建对话、切换 BI 范围或对话方式会替换保存记录并清空旧证据。只有一个最近会话，没有历史会话列表。
+
+保存位置为已被 Git 忽略的 `dashboard/outputs/chat/last.json`，采用原子替换、0600 权限和大小限制。仅保存允许的消息与聚合证据字段，不序列化后端客户端、连接配置或原始 Olist 记录；已配置 API 密钥、Bearer 口令及常见凭据格式会脱敏。问题仍应避免输入秘密或原始记录。无账号、云端记忆或额外上传。文件损坏或范围不在当前目录时明确拒绝恢复；数据文件变化后保留历史消息供回看，继续分析时重新核验证据。
+
+本地验收：`dashboard/.venv/bin/python -m unittest dashboard.tests.test_chat_store dashboard.tests.test_monthly_chat`。新增持久化验收使用合成聚合证据和模型替身，经过真实 Streamlit AI 入口验证中法恢复、追问、新会话隔离及明确换月；不属于 GPU 验收。
 
 客户、配送页面保留随顶部条件变化的业务统计；新增补强区块为已保存的全局离线结果，单独显示来源时间窗，区块内控件仅筛选该离线结果。顶部条件无订单时，仍可查看这两个页面的全局补强区块。
 

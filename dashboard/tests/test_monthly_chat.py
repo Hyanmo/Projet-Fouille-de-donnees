@@ -1,7 +1,8 @@
 from pathlib import Path
 import unittest
 import json
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
+from tempfile import TemporaryDirectory
 
 from streamlit.testing.v1 import AppTest
 from agent_system.monthly_chat import route
@@ -10,6 +11,13 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class MonthlyChatTests(unittest.TestCase):
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.store = patch("dashboard.chat_store.STORE", Path(directory.name) / "last.json")
+        self.store.start()
+        self.addCleanup(self.store.stop)
+
     @unittest.skipUnless((ROOT / "traditional_analysis/outputs/orders_prepared.csv").exists(),
                          "Requires generated Olist data")
     def test_default_model_mode_and_natural_scope_with_real_mcp(self):

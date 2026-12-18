@@ -8,6 +8,7 @@ from agent_system.conversation import reply_model
 from agent_system.model_service import health
 from agent_system.monthly_chat import reply, request_key
 from dashboard.i18n import language
+from dashboard import chat_store
 
 
 def monthly_chat_view(outputs, request, chart, catalog):
@@ -15,6 +16,30 @@ def monthly_chat_view(outputs, request, chart, catalog):
 
     def t(zh, french):
         return french if fr else zh
+
+    key = request_key(request)
+    restored = False
+    dirty = False
+    new, resume = st.columns(2)
+    if new.button(t("新建对话", "Nouvelle conversation"), key="new_monthly_chat"):
+        st.session_state["monthly_chat"] = chat_store.new_session(
+            request, st.session_state.get("assistant_backend", "model"))
+        dirty = True
+    if resume.button(t("恢复上次对话", "Reprendre la dernière conversation"), key="restore_monthly_chat"):
+        try:
+            saved = chat_store.load_session(outputs, catalog)
+            if saved is not None:
+                # The explicit restore restores the dialogue's own scope. BI filters stay separate.
+                saved["key"] = key
+                st.session_state["monthly_chat"] = saved
+                st.session_state["assistant_backend"] = saved["mode"]
+                restored = True
+            else:
+                st.info(t("尚无本地对话。", "Aucune conversation locale enregistrée."))
+        except (OSError, ValueError, KeyError, TypeError, IndexError):
+            st.warning(t("本地对话无法恢复，请新建对话。", "Impossible de reprendre le dialogue local ; créez une conversation."))
+    st.caption(t("仅在本机保存最近对话（最多二十轮）、范围和聚合证据。请勿在问题中输入秘密或原始记录。新建对话会替换保存记录。",
+                 "Le dernier dialogue (vingt échanges au maximum), son périmètre et ses preuves agrégées restent sur cet ordinateur. Ne saisissez ni secrets ni données brutes. Une nouvelle conversation remplace la sauvegarde."))
 
     with st.expander(t("选项与数据权限", "Options et accès aux données")):
         mode = st.selectbox(t("对话方式", "Mode de dialogue"), ["model", "rules"], key="assistant_backend",
@@ -32,27 +57,27 @@ def monthly_chat_view(outputs, request, chart, catalog):
                 backend.close()
             backend = None
             st.session_state.pop("chat_model_backend", None)
-    states = ", ".join(request.states) or t("全部", "tous")
-    categories = ", ".join(request.categories) or t("全部", "toutes")
     if mode == "model":
         status = health().get("status")
         st.caption({"ready": t("模型 API：已就绪 · Colab 常驻", "API prête · modèle résident Colab"),
                     "loading": t("模型 API：正在加载模型", "API : chargement du modèle"),
                     "error": t("模型 API：加载失败，请检查服务日志", "API : chargement échoué, vérifiez le journal")}.get(
                         status, t("模型 API：暂不可达", "API du modèle inaccessible")))
-    st.caption(t(f"月份 {request.month}（对比上月） · 州 {states} · 品类 {categories}",
-                 f"Mois {request.month} (contre le mois précédent) · États : {states} · Catégories : {categories}"))
-    key = request_key(request)
     session = st.session_state.get("monthly_chat")
     if session is None or session["key"] != key or session.get("mode") != mode:
         if session is not None:
             st.caption(t("筛选已更改，开始新对话。", "La sélection a changé : nouvelle conversation."))
-        session = dict(key=key, mode=mode, turns=[], snapshot=None)
-    if session["turns"] and st.button(t("清空对话", "Effacer le dialogue"), key="clear_monthly_chat"):
-        session = dict(key=key, mode=mode, turns=[], snapshot=None)
+            dirty = True
+        session = chat_store.new_session(request, mode)
+    active_request = chat_store.scope_request(chat_store.active_scope(session))
+    scope_caption = st.empty()
+    if restored:
+        st.success(t("已恢复上次对话；追问沿用显示的对话范围，页面筛选不变。",
+                     "Dialogue repris ; les relances utilisent ce périmètre, sans modifier les filtres BI."))
     history = st.container(height=420, autoscroll=True, key="assistant_history", border=False)
     question = st.chat_input(t("直接说你想了解什么，也可以接着追问", "Posez votre question ou poursuivez le dialogue"), key="monthly_chat_question", max_chars=1000)
     if question and question.strip():
+        dirty = True
         with st.spinner(t("正在请求模型并核对证据…" if mode == "model" else "正在核对本地证据…",
                           "Appel au modèle et vérification…" if mode == "model" else "Vérification des preuves locales…")):
             if mode == "model":
@@ -60,12 +85,22 @@ def monthly_chat_view(outputs, request, chart, catalog):
                     backend = ModelClient()
                     st.session_state["chat_model_backend"] = backend
                 answer, session["snapshot"] = reply_model(
-                    question, request, outputs, language(), session["snapshot"],
+                    question, active_request, outputs, language(), session["snapshot"],
                     backend=backend, history=session["turns"], catalog=catalog)
             else:
-                answer, session["snapshot"] = reply(question, request, outputs, language(), session["snapshot"])
+                answer, session["snapshot"] = reply(question, active_request, outputs, language(), session["snapshot"])
         session["turns"] = (session["turns"] + [(question, answer)])[-20:]
     st.session_state["monthly_chat"] = session
+    scope = chat_store.scope_request(chat_store.active_scope(session))
+    states = ", ".join(scope.states) or t("全部", "tous")
+    categories = ", ".join(scope.categories) or t("全部", "toutes")
+    scope_caption.caption(t(f"对话范围：月份 {scope.month}（对比上月） · 州 {states} · 品类 {categories}",
+                            f"Périmètre du dialogue : mois {scope.month} (contre le mois précédent) · États : {states} · Catégories : {categories}"))
+    if dirty:
+        try:
+            chat_store.save_session(session, outputs)
+        except (OSError, ValueError, TypeError):
+            st.warning(t("本地保存失败，本次对话仍可继续。", "Échec de la sauvegarde locale ; le dialogue peut continuer."))
     labels = {
         "mcp": t("已核验本地 MCP", "MCP local vérifié"),
         "snapshot": t("复用本对话的已核验证据", "Preuves vérifiées du dialogue"),
