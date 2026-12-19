@@ -12,7 +12,7 @@ from agent_system.monthly_chat import request_key
 
 STORE = Path(__file__).resolve().parent / "outputs" / "chat" / "last.json"
 MAX_BYTES = 1_000_000
-ANSWER_FIELDS = {"text", "source", "reason", "model_calls", "mcp", "chart", "gpu", "facts", "scope", "topics"}
+ANSWER_FIELDS = {"text", "source", "reason", "model_calls", "mcp", "chart", "gpu", "facts", "scope", "topics", "processing_trace"}
 EVIDENCE_FIELDS = {"schema_version", "request", "question", "direction", "periods", "scope", "facts",
                    "decomposition", "warnings", "limits", "sources", "validation"}
 

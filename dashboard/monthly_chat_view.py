@@ -132,7 +132,12 @@ def monthly_chat_view(outputs, request, chart, catalog):
                     sales = t("商品销售额 BRL", "Ventes de marchandises (BRL)")
                     frame = pd.DataFrame(answer["chart"], columns=[date, sales])
                     chart(px.bar(frame, x=date, y=sales), f"monthly_chat_chart_{i}")
-                if answer.get("facts") or answer.get("mcp"):
+                if answer.get("processing_trace"):
+                    from agent_system.crew_chat import trace_lines
+                    with st.expander(t("本次处理轨迹", "Déroulement de cet échange")):
+                        for line in trace_lines(answer['processing_trace'], language()):
+                            st.text(line)
+                if not answer.get("processing_trace") and (answer.get("facts") or answer.get("mcp")):
                     with st.expander(t("证据与执行记录", "Preuves et journal d’exécution")):
                         st.code(", ".join(answer.get("facts", [])))
                         if answer.get("mcp"):

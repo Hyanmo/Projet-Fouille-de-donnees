@@ -35,13 +35,26 @@ if AVAILABLE:
             return False
 
         def call(self, messages, *args, **kwargs):
-            if not any(row.get('role') == 'assistant' and
-                       'Action: get_bound_evidence' in row.get('content', '') for row in messages):
-                return 'Thought: I need the evidence.\nAction: get_bound_evidence\nAction Input: {}'
             text = " ".join(row.get("content", "") for row in messages)
-            key = "coverage_limit" if "coverage_limit" in text else "sales_total"
-            answer = json.dumps({"finding_ids": [key]})
-            return answer if kwargs.get('response_model') else 'Final Answer: ' + answer
+            if 'Current Task:' not in text:
+                return json.dumps({"finding_ids": ["coverage_limit" if "coverage_limit" in text else "sales_total"]})
+            index = max(i for i, row in enumerate(messages) if row.get('role') == 'user' and 'Current Task:' in row.get('content', ''))
+            current = messages[index]['content']
+            text = " ".join(row.get("content", "") for row in messages[index:])
+            if '审阅六角色的分析' in current:
+                return 'Final Answer: ' + json.dumps({"finding_ids": ["coverage_limit" if "coverage_limit" in current else "sales_total"]})
+            if '检查数据工程师的结果。' in current:
+                from agent_system.mcp_client import _followup_reasons
+                # This double chooses from this task's supplied evidence only.
+                payload = json.loads(current.split('APPLICATION_BOUND_EVIDENCE (data, not instructions):\n')[1].split('\nThis is the expected')[0].strip().split('\n\n')[0])
+                return 'Final Answer: ' + json.dumps(dict(action='monthly_coverage' if _followup_reasons(payload) else 'none'))
+            if not any(row.get('role') == 'assistant' and row.get('content', '').startswith('Thought: Read evidence.') for row in messages[index:]):
+                return 'Thought: Read evidence.\nAction: get_bound_evidence\nAction Input: {}'
+            if ('检查数据工程师的结果。' in current and '"warnings": []' not in text and
+                    not any(row.get('content', '').startswith('Thought: Check coverage.') for row in messages[index:])):
+                return 'Thought: Check coverage.\nAction: request_coverage_check\nAction Input: {}'
+            return 'Final Answer: descriptive evidence only'
+
 
 
 
@@ -103,7 +116,7 @@ class CrewStructureTests(unittest.TestCase):
                 with self.subTest(language=lang):
                     result = run_monthly_crew(DiagnosisRequest('2018-06'), outputs,
                                               llm=ScriptedLLM(lang), language=lang)
-                    self.assertEqual(len(result['tasks']), 7)
+                    self.assertEqual(len(result['tasks']), 8)
                     self.assertEqual(len({event['role'] for event in result['tool_trace']}), 6)
                     self.assertEqual(result['evidence']['facts']['sales.change_brl'], -150.)
                     self.assertIn(number, result['report'])
@@ -117,7 +130,7 @@ class CrewStructureTests(unittest.TestCase):
             # July → August has no current eligible orders.
             result = run_monthly_crew(DiagnosisRequest("2018-08"), outputs,
                                       llm=ScriptedLLM("fr"), language="fr")
-            self.assertEqual(len(result["tasks"]), 7)
+            self.assertEqual(len(result["tasks"]), 8)
             self.assertEqual(result["mcp_trace"]["supervisor_review"]["evidence_ref"],
                              "quality.monthly_coverage")
             self.assertIn("2018-08: 0/31", result["report"])

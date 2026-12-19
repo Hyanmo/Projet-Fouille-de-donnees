@@ -328,6 +328,7 @@ def reply_model(question, request, outputs, language, snapshot=None, *, backend,
     calls = 0
     trace = None
     topics = []
+    processing_trace = None
     resolved = (DiagnosisRequest(snapshot["evidence"]["request"]["month"],
                                  tuple(snapshot["evidence"]["request"]["states"]),
                                  tuple(snapshot["evidence"]["request"]["categories"]))
@@ -341,7 +342,7 @@ def reply_model(question, request, outputs, language, snapshot=None, *, backend,
         return dict(text=text, source=source or ("model" if reason is None else "model_error"),
                     reason=reason, model_calls=None if reason == "unavailable" else calls, mcp=trace, chart=None,
                     facts=list(refs), gpu=backend.trace if calls else None,
-                    scope=asdict(resolved), topics=topics), snapshot
+                    scope=asdict(resolved), topics=topics, **({"processing_trace": processing_trace} if processing_trace else {})), snapshot
 
     requested_month = explicit_sales_month(question, language)
     months = catalog["months"]
@@ -419,6 +420,26 @@ def reply_model(question, request, outputs, language, snapshot=None, *, backend,
         if selected is None:
             return finish(plan["message"])
         resolved = selected
+        from .crew_chat import wants_deep_analysis
+        if wants_deep_analysis(question):
+            try:
+                from .crew_chat import shared_llm
+                from .crew import run_monthly_crew
+            except ImportError as exc:
+                raise ChatUnavailable('crew_runtime') from exc
+            llm = shared_llm(backend)
+            try:
+                result = run_monthly_crew(resolved, outputs, llm=llm, language=language, question=question)
+            finally:
+                calls += llm.calls
+            evidence, trace = result['evidence'], result['mcp_trace']
+            stamp = tuple((name, (Path(outputs) / name).stat().st_mtime_ns, (Path(outputs) / name).stat().st_size)
+                          for name in ('orders_prepared.csv', 'items_prepared.csv'))
+            snapshot = dict(key=request_key(resolved), evidence=evidence, mcp=trace, stamp=stamp)
+            processing_trace = result['events']
+            refs = list(dict.fromkeys(ref for row in result['structured_report']['findings'] for ref in row['evidence_refs']))
+            topics = ['overview']
+            return finish(result['report'], refs=refs)
         previous_topic = history[-1][1].get("topics", []) if history else []
         previous_question = history[-1][0] if history else ""
         topic_prompt = (
@@ -511,6 +532,9 @@ def reply_model(question, request, outputs, language, snapshot=None, *, backend,
         return finish("无法核验本地统计证据，请检查分析数据后重试。" if not fr else
                       "Impossible de vérifier les preuves locales. Vérifiez les données puis réessayez.", reason="mcp")
     except ChatUnavailable as exc:
+        if str(exc) == 'crew_runtime':
+            return finish('深度分析需要在当前看板环境安装现有 CrewAI 依赖，请按看板说明配置后重试。' if not fr else
+                          'L’analyse approfondie nécessite les dépendances CrewAI dans cet environnement. Suivez le guide du tableau de bord.', reason='unavailable')
         if str(exc) == "loading":
             return finish("Colab 模型服务正在加载，请等状态显示「已就绪」后再提问。" if not fr else
                           "Le modèle se charge sur Colab. Attendez l’état « prêt » avant de réessayer.", reason="unavailable")
@@ -519,6 +543,6 @@ def reply_model(question, request, outputs, language, snapshot=None, *, backend,
                           "Le modèle traite une autre requête. Réessayez dans un instant.", reason="unavailable")
         return finish("模型 API 暂不可用。请检查 Colab 常驻服务的状态；本地没有重新启动或下载模型。" if not fr else
                       "API du modèle indisponible. Vérifiez le service résident Colab ; aucun modèle n’a été redémarré localement.", reason="unavailable")
-    except (ValueError, TypeError, KeyError):
+    except (ValueError, TypeError, KeyError, RuntimeError):
         return finish("模型返回的范围或证据引用未通过核验，本次没有显示未经核实的分析。请换个说法重试。" if not fr else
                       "Le périmètre ou les références du modèle ne sont pas valides. Reformulez votre question.", reason="invalid_response")

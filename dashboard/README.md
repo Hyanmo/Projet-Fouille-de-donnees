@@ -90,3 +90,12 @@ dashboard/.venv/bin/python -m agent_system.model_service stop
 - 月度对话读取 `traditional_analysis/outputs/orders_prepared.csv` 和 `items_prepared.csv`，仅返回聚合指标及覆盖信息。
 - 其他角色读取同一输出目录中固定的预测与日销售表，以及 `supplement/evidence.json` 和九张补强统计表；白名单见 [analysis_tools.py](../agent_system/analysis_tools.py) 和 [supplement.py](../traditional_analysis/olist_analysis/supplement.py)。
 - MCP 不提供原始评论、本机任意文件、Notebook 或密钥的读取工具，也不能写文件。命令行保存报告属于应用自己的步骤，不是 MCP 权限。
+
+
+### 同一对话中的深度分析
+
+在现有 BI → AI 助手的模型对话中明确请求「深度分析九月销售变化和建议」或「Analyse approfondie des ventes de septembre et des actions」，在现有月份/州/品类契约内运行原 CrewAI 六角色。普通月度问答沿用原路径。每项任务开始时，适配器明确供给本轮绑定、角色限定的证据；轨迹将应用供给与模型请求读取分别记录。数据工程师检查后，主管输出严格的短决策 JSON（monthly_coverage 或 none）；只有本次合法的模型决策才能触发一次同范围本地 MCP 补查，应用核验后将有限回执交给后续任务。证据未供给、范围不符、必要补查缺失或失败，在当场边界停止；任务失败或最终结论编号不属于本轮许可目录也不发布分析。回答保留覆盖限制，下方默认收起的中法处理轨迹仅展示真实事件，不展示角色原始回答、提示或原始数据。
+
+模型仍使用 `ModelClient` 和现有模型服务连接；不会启动 GPU。当前运行看板的 Python 需要同时具备看板依赖与 `agent_system/requirements.txt` 中现有 CrewAI 依赖（例如在项目根目录执行 `dashboard/.venv/bin/python -m pip install -r agent_system/requirements.txt`）。安装前按自己的环境管理方式检查依赖兼容性；本阶段开发未修改已有环境。缺 CrewAI 时显示未完成提示，正常月度问答仍可使用。
+
+本地合成验证：在项目外隔离 checkout 的联合依赖环境执行 `python -m unittest dashboard.tests.test_deep_chat`。该入口测试复制原看板入口脚本到临时目录，并在临时目录生成合成 CSV，不覆盖项目数据。模型使用显式替身，CrewAI 和本地 MCP 真实执行；不代表真实模型效果或全部课程功能已验收。
